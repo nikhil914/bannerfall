@@ -1,0 +1,139 @@
+[gd_resource type="Resource" script_class="WarDef" format=3]
+
+[ext_resource type="Script" path="res://rules/banner_def.gd" id="1_l4gcm"]
+[ext_resource type="Script" path="res://rules/war_def.gd" id="2_frmvd"]
+[ext_resource type="Script" path="res://rules/unit_def.gd" id="3_addhn"]
+
+[sub_resource type="Resource" id="Resource_wod4w"]
+script = ExtResource("1_l4gcm")
+id = "iron_wall"
+title = "Iron Wall"
+text = "Shieldbearers and Pikemen +25% health"
+colour = Color(0.49803922, 0.654902, 0.8509804, 1)
+roles = PackedInt32Array(0, 5)
+hp_mult = 1.25
+
+[sub_resource type="Resource" id="Resource_sfygo"]
+script = ExtResource("1_l4gcm")
+id = "eagle_eye"
+title = "Eagle Eye"
+text = "Archers and Ember Mages +20% attack"
+colour = Color(0.54509807, 0.7647059, 0.2901961, 1)
+roles = PackedInt32Array(1, 2)
+attack_mult = 1.2
+
+[sub_resource type="Resource" id="Resource_okp7o"]
+script = ExtResource("1_l4gcm")
+id = "quick_step"
+title = "Quick Step"
+text = "Shades and Pikemen act 25% faster"
+colour = Color(0.6117647, 0.41568628, 0.87058824, 1)
+roles = PackedInt32Array(4, 5)
+speed_mult = 1.25
+
+[sub_resource type="Resource" id="Resource_684dr"]
+script = ExtResource("1_l4gcm")
+id = "kind_hearts"
+title = "Kind Hearts"
+text = "Menders heal 50% more and have +20% health"
+colour = Color(0.9490196, 0.9490196, 0.9490196, 1)
+roles = PackedInt32Array(3)
+hp_mult = 1.2
+attack_mult = 1.5
+
+[sub_resource type="Resource" id="Resource_4cbtk"]
+script = ExtResource("1_l4gcm")
+id = "war_drums"
+title = "War Drums"
+text = "Everyone +10% attack"
+colour = Color(0.8980392, 0.4509804, 0.4509804, 1)
+roles = PackedInt32Array(0, 1, 2, 3, 4, 5)
+attack_mult = 1.1
+
+[sub_resource type="Resource" id="Resource_oyw0k"]
+script = ExtResource("1_l4gcm")
+id = "long_pikes"
+title = "Long Pikes"
+text = "Pikemen reach one row further and +10% attack"
+colour = Color(0.8784314, 0.627451, 0.3137255, 1)
+roles = PackedInt32Array(5)
+attack_mult = 1.1
+reach_bonus = 1
+
+[sub_resource type="Resource" id="Resource_x2cu8"]
+script = ExtResource("3_addhn")
+id = "shieldbearer"
+title = "Shieldbearer"
+colour = Color(0.49803922, 0.654902, 0.8509804, 1)
+hp = 230.0
+attack = 11.0
+
+[sub_resource type="Resource" id="Resource_xprrv"]
+script = ExtResource("3_addhn")
+id = "archer"
+title = "Archer"
+role = 1
+colour = Color(0.54509807, 0.7647059, 0.2901961, 1)
+hp = 90.0
+attack = 16.0
+reach = 3
+front = false
+
+[sub_resource type="Resource" id="Resource_6tdt7"]
+script = ExtResource("3_addhn")
+id = "pikeman"
+title = "Pikeman"
+role = 5
+colour = Color(0.8784314, 0.627451, 0.3137255, 1)
+hp = 140.0
+attack = 15.0
+reach = 2
+cooldown = 1.1
+
+[sub_resource type="Resource" id="Resource_dkoby"]
+script = ExtResource("3_addhn")
+id = "mender"
+title = "Mender"
+role = 3
+colour = Color(0.9490196, 0.9490196, 0.9490196, 1)
+cost = 4
+hp = 95.0
+attack = 15.0
+reach = 3
+cooldown = 1.4
+min_round = 2
+front = false
+
+[sub_resource type="Resource" id="Resource_8o873"]
+script = ExtResource("3_addhn")
+id = "ember_mage"
+title = "Ember Mage"
+role = 2
+colour = Color(1, 0.4392157, 0.2627451, 1)
+cost = 4
+hp = 80.0
+attack = 21.0
+reach = 3
+cooldown = 1.6
+min_round = 3
+front = false
+
+[sub_resource type="Resource" id="Resource_liqvx"]
+script = ExtResource("3_addhn")
+id = "shade"
+title = "Shade"
+role = 4
+colour = Color(0.6117647, 0.41568628, 0.87058824, 1)
+cost = 4
+hp = 110.0
+attack = 26.0
+reach = 3
+cooldown = 1.2
+min_round = 4
+
+[resource]
+script = ExtResource("2_frmvd")
+banner_rounds = PackedInt32Array(3, 6)
+budgets = PackedInt32Array(8, 19, 30, 42, 55, 68, 81, 94, 108, 122)
+units = Array[ExtResource("3_addhn")]([SubResource("Resource_x2cu8"), SubResource("Resource_xprrv"), SubResource("Resource_6tdt7"), SubResource("Resource_dkoby"), SubResource("Resource_8o873"), SubResource("Resource_liqvx")])
+banners = Array[ExtResource("1_l4gcm")]([SubResource("Resource_wod4w"), SubResource("Resource_sfygo"), SubResource("Resource_okp7o"), SubResource("Resource_684dr"), SubResource("Resource_4cbtk"), SubResource("Resource_oyw0k")])
