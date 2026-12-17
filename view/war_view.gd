@@ -1,173 +1,482 @@
 class_name WarView
 extends VBoxContainer
-## Shop, placement, battle playback and banner choice around a WarRun.
+## One war: HUD, field, the bottom panel (shop, unit card, sell zone, round result or banner choice)
+## and the action row. Every change goes through a RunRecord and is saved at once.
 
 signal finished(won: bool, stars: int, text: String)
+signal title_changed(text: String)
 
-const BATTLE_SPEED: float = 1.5
+const SPEEDS: Array[float] = [1.5, 3.0]
+const PANEL_H: float = 290.0
 
+var record: RunRecord
 var run: WarRun
-var _hud: Label
-var _banners: Label
+var _hud: HudBar
 var _field: FieldCanvas
-var _info: Label
-var _bottom: VBoxContainer
+var _coach: Coach
+var _panel: VBoxContainer
+var _actions: HBoxContainer
+var _cards: Array[UnitCard] = []
+var _sell_zone: PanelContainer
 var _battle: Battle
+var _result: Battle.Result = Battle.Result.RUNNING
 var _acc: float = 0.0
+var _speed: int = 0
+var _inspect_enemy: int = -1
+var _state: String = ""
+var _fought: int = 1
 
 
-func setup(war: WarDef, seed: int) -> void:
-	run = WarRun.new(war, seed)
+func setup(rec: RunRecord) -> void:
+	record = rec
+	run = rec.run
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", Ui.GAP)
-	_hud = Ui.label("", Ui.FONT, Ui.TEXT)
+	add_theme_constant_override("separation", int(Ui.GAP * 0.6))
+	_speed = clampi(int(Save.get_value("battle_speed", 0)), 0, SPEEDS.size() - 1)
+	_hud = HudBar.new()
 	add_child(_hud)
-	_banners = Ui.label("", Ui.FONT_SMALL - 6, Ui.GOLD)
-	add_child(_banners)
 	_field = FieldCanvas.new()
 	_field.run = run
 	_field.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_field.selection_changed.connect(func(_s: int) -> void: _show_shop())
+	_field.move_requested.connect(_on_move)
+	_field.sell_requested.connect(_on_sell)
+	_field.selection_changed.connect(func(_s: int) -> void:
+		_inspect_enemy = -1
+		if _state == "shop":
+			_show_shop())
+	_field.enemy_tapped.connect(_on_enemy_tapped)
+	_field.drag_changed.connect(_on_drag)
 	add_child(_field)
-	_info = Ui.label("", Ui.FONT_SMALL, Ui.MUTED)
-	add_child(_info)
-	_bottom = Ui.vbox()
-	add_child(_bottom)
-	_show_shop()
+	_coach = Coach.new()
+	_coach.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_coach.offset_left = Ui.PAD
+	_coach.offset_right = -Ui.PAD
+	_field.add_child(_coach)
+	_panel = Ui.vbox(int(Ui.GAP * 0.5))
+	_panel.custom_minimum_size = Vector2(0, PANEL_H)
+	add_child(_panel)
+	_actions = Ui.hbox(int(Ui.GAP * 0.5))
+	_actions.custom_minimum_size = Vector2(0, Ui.BUTTON_H)
+	add_child(_actions)
+	if run.phase == WarRun.Phase.BANNER:
+		_show_banner()
+	else:
+		_show_shop()
 
 
-func _refresh_hud() -> void:
-	_hud.text = "Round %d/%d    Lives %d    Gold %d" % [run.round, run.war.rounds, run.lives, run.gold]
-	var names: PackedStringArray = PackedStringArray()
-	for b: BannerDef in run.banners:
-		names.append(b.title)
-	_banners.text = "Banners: " + ", ".join(names) if not names.is_empty() else ""
+func help() -> void:
+	pass
+
+
+func save_now() -> void:
+	if record != null and not record.is_over():
+		Save.set_value("run", record.to_dict())
+
+
+func _refresh() -> void:
+	_hud.refresh(run, record.history())
+	title_changed.emit(Strings.ROUND_TITLE % [run.round, run.war.rounds])
+	_field.refresh_access()
 	_field.queue_redraw()
 
 
+func _clear() -> void:
+	Ui.clear(_panel)
+	Ui.clear(_actions)
+	_cards.clear()
+	_sell_zone = null
+
+
+# Shop ------------------------------------------------------------------------------------
+
 func _show_shop() -> void:
-	_refresh_hud()
-	Ui.clear(_bottom)
+	_state = "shop"
+	_refresh()
+	_clear()
 	var sel: int = _field.selected
 	if sel >= 0 and run.slots[sel] != null:
-		var p: Piece = run.slots[sel]
-		var scale: float = pow(run.war.star_mult, p.star - 1)
-		_info.text = "%s, star %d: %d health, %d attack, reach %d" % [p.def.title, p.star, int(p.def.hp * scale), int(p.def.attack * scale), p.def.reach]
+		_panel.add_child(_unit_card(run.slots[sel], false))
+	elif _inspect_enemy >= 0:
+		_panel.add_child(_unit_card(run.enemy_for_round(run.round)[_inspect_enemy], true))
 	else:
-		_info.text = "Buy units, place them, then fight. Three of a kind merge."
-	var shop: HBoxContainer = Ui.hbox(12)
-	for i: int in run.shop.size():
-		var u: UnitDef = run.shop[i]
-		var idx: int = i
-		var b: Button = Ui.button("%s\n%d gold" % [u.title, u.cost], func() -> void:
-			if run.buy(idx) >= 0:
-				Sfx.play("coin")
-			else:
-				Sfx.play("bad")
-			_show_shop())
-		b.custom_minimum_size = Vector2(0, Ui.BUTTON_H * 1.3)
-		b.add_theme_font_size_override("font_size", Ui.FONT_SMALL - 4)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.disabled = run.gold < u.cost
-		var stripe: ColorRect = ColorRect.new()
-		stripe.color = u.colour
-		stripe.custom_minimum_size = Vector2(0, 10)
-		stripe.set_anchors_preset(Control.PRESET_TOP_WIDE)
-		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(stripe)
-		shop.add_child(b)
-	_bottom.add_child(shop)
-	var row: HBoxContainer = Ui.hbox()
-	var reroll: Button = Ui.button("Reroll (%d)" % run.war.reroll_cost, func() -> void:
-		run.reroll()
-		_show_shop())
-	reroll.disabled = run.gold < run.war.reroll_cost
-	reroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(reroll)
+		var row: HBoxContainer = Ui.hbox(int(Ui.GAP * 0.5))
+		for i: int in run.war.shop_size:
+			if i >= run.shop.size():
+				var gap: Control = Control.new()
+				gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				gap.custom_minimum_size = Vector2(0, UnitCard.HEIGHT)
+				row.add_child(gap)
+				continue
+			var card: UnitCard = UnitCard.new()
+			card.setup(run.shop[i], run.gold)
+			var idx: int = i
+			card.pressed.connect(func() -> void: _buy(idx))
+			_cards.append(card)
+			row.add_child(card)
+		_panel.add_child(row)
 	if sel >= 0 and run.slots[sel] != null:
-		var sell: Button = Ui.button("Sell +%d" % (run.slots[sel] as Piece).value(), func() -> void:
-			run.sell(_field.selected)
-			_field.selected = -1
-			Sfx.play("coin")
-			_show_shop())
-		sell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(sell)
-	var fight: Button = Ui.button("Fight", _start_battle)
+		var sell: Button = Ui.button(Strings.SELL % (run.slots[sel] as Piece).value(), func() -> void: _on_sell(sel), 400.0, "Secondary")
+		_actions.add_child(sell)
+	else:
+		var reroll: Button = Ui.button("%s · %s" % [Strings.REROLL, Strings.GOLD % run.war.reroll_cost], _reroll, 400.0, "Secondary")
+		reroll.accessibility_name = Strings.REROLL_SPOKEN % run.war.reroll_cost
+		reroll.disabled = run.gold < run.war.reroll_cost
+		_actions.add_child(reroll)
+	var fight: Button = Ui.button(Strings.FIGHT, _fight)
 	fight.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fight.disabled = run.field_count() == 0
-	row.add_child(fight)
-	_bottom.add_child(row)
+	_actions.add_child(fight)
+	_update_tips()
 
 
-func _start_battle() -> void:
-	_field.selected = -1
+func _unit_card(p: Piece, enemy: bool) -> Control:
+	var card: PanelContainer = Ui.panel(Ui.PANEL_HI, Ui.RADIUS)
+	card.custom_minimum_size = Vector2(0, PANEL_H)
+	var row: HBoxContainer = Ui.hbox(Ui.GAP)
+	row.add_child(UnitToken.new(p.def, p.star, enemy, 170.0))
+	var col: VBoxContainer = Ui.vbox(6)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	var name: String = "%s · %d %s" % [p.def.title, p.star, UnitInfo.star_word(p.star)]
+	col.add_child(Ui.label(name, Ui.FONT_TITLE, Ui.ENEMY.lightened(0.2) if enemy else Ui.TEXT, HORIZONTAL_ALIGNMENT_LEFT))
+	col.add_child(Ui.label(UnitInfo.role_line(p.def.role), Ui.FONT_CAPTION, Ui.MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+	col.add_child(Ui.label(UnitInfo.stats_line(run.war, p.def, p.star), Ui.FONT_CAPTION, Ui.TEXT, HORIZONTAL_ALIGNMENT_LEFT))
+	row.add_child(col)
+	card.add_child(row)
+	return card
+
+
+func _piece_count() -> int:
+	var n: int = 0
+	for p: Variant in run.slots:
+		if p != null:
+			n += 1
+	return n
+
+
+func _buy(i: int) -> void:
+	if _state != "shop" or i < 0 or i >= run.shop.size():
+		return
+	var def: UnitDef = run.shop[i]
+	if run.gold < def.cost:
+		if i < _cards.size():
+			_cards[i].bonk()
+		Sfx.play("bonk")
+		Sfx.buzz(20)
+		return
+	var before: int = _piece_count()
+	var slot: int = record.buy(i)
+	if slot < 0:
+		Sfx.play("bonk")
+		_toast(Strings.FULL)
+		return
+	Sfx.play("coin")
+	_coach.done("buy")
+	_field.clear_selection()
+	if _piece_count() <= before:
+		_merged(slot)
+	else:
+		_field.land(slot)
+	save_now()
+	_show_shop()
+
+
+func _merged(slot: int) -> void:
+	var p: Piece = run.slots[slot]
+	_field.pop(slot)
+	Sfx.play("merge")
+	Sfx.buzz(40)
+	_coach.done("merge")
+	_toast(Strings.MERGED % [p.def.title, p.star])
+
+
+func _reroll() -> void:
+	if _state != "shop":
+		return
+	if record.reroll():
+		Sfx.play("coin", 0.8)
+		save_now()
+		_show_shop()
+	else:
+		Sfx.play("bonk")
+
+
+func _on_move(a: int, b: int) -> void:
+	if record.move(a, b):
+		Sfx.play("place")
+		Sfx.buzz(10)
+		_field.land(b)
+		if run.field_count() > 0:
+			_coach.done("place")
+		save_now()
+	_show_shop()
+
+
+func _on_sell(slot: int) -> void:
+	if record.sell(slot):
+		Sfx.play("coin", 1.2)
+		Sfx.buzz(10)
+		_field.clear_selection()
+		save_now()
+	_show_shop()
+
+
+func _on_enemy_tapped(i: int) -> void:
+	if _state != "shop":
+		return
+	_inspect_enemy = i if run.enemy_for_round(run.round)[i] != null else -1
+	_field.clear_selection()
+	_show_shop()
+
+
+func _on_drag(slot: int) -> void:
+	if _state != "shop":
+		return
+	if slot < 0:
+		_field.sell_rect = Rect2()
+		_show_shop()
+		return
+	_clear()
+	var p: Piece = run.slots[slot]
+	_sell_zone = Ui.panel(Color(Ui.BAD, 0.16), Ui.RADIUS)
+	var sb: StyleBoxFlat = Ui.box(Color(Ui.BAD, 0.16), Ui.RADIUS)
+	sb.border_color = Ui.BAD
+	sb.set_border_width_all(5)
+	_sell_zone.add_theme_stylebox_override("panel", sb)
+	_sell_zone.custom_minimum_size = Vector2(0, PANEL_H)
+	_sell_zone.add_child(Ui.label(Strings.SELL_ZONE % p.value(), Ui.FONT, Ui.BAD.lightened(0.3)))
+	_panel.add_child(_sell_zone)
+	_actions.add_child(Ui.gap_box(Ui.BUTTON_H))
+	(func() -> void:
+		if _sell_zone != null and is_instance_valid(_sell_zone):
+			_field.sell_rect = _sell_zone.get_global_rect()).call_deferred()
+
+
+func _update_tips() -> void:
+	var owned: int = _piece_count()
+	_field.hint_front = false
+	if owned == 0 and run.round == 1:
+		_coach.say("buy", Strings.TIP_BUY)
+	elif run.field_count() == 0 and owned > 0 and _coach.say("place", Strings.TIP_PLACE):
+		_field.hint_front = true
+	elif run.field_count() > 0 and run.round == 1 and _coach.say("fight", Strings.TIP_FIGHT):
+		pass
+	elif _has_pair() and _coach.say("merge", Strings.TIP_MERGE):
+		pass
+	else:
+		_coach.hide_tip()
+
+
+func _has_pair() -> bool:
+	var seen: Dictionary = {}
+	for p: Variant in run.slots:
+		if p == null or (p as Piece).star != 1:
+			continue
+		var id: String = (p as Piece).def.id
+		seen[id] = int(seen.get(id, 0)) + 1
+		if int(seen[id]) >= 2:
+			return true
+	return false
+
+
+# Battle ----------------------------------------------------------------------------------
+
+func _fight() -> void:
+	if _state != "shop" or run.phase != WarRun.Phase.SHOP or run.field_count() == 0:
+		return
+	_coach.done("fight")
+	_coach.hide_tip()
+	_field.hint_front = false
+	_field.clear_selection()
+	_inspect_enemy = -1
+	_fought = run.round
+	_field.shown_round = run.round
 	_battle = run.start_battle()
-	_field.battle = _battle
+	_result = run.start_battle().run_to_end()
+	record.finish_battle(_result)
+	save_now()
+	_field.start_battle(_battle)
 	_acc = 0.0
-	Ui.clear(_bottom)
-	_info.text = "Fighting..."
-	var skip: Button = Ui.button("Skip", func() -> void:
-		_battle.run_to_end()
-		_end_battle())
-	_bottom.add_child(skip)
-	Sfx.play("tap")
+	_state = "battle"
+	Sfx.play("horn")
+	_clear()
+	var box: VBoxContainer = Ui.vbox(8)
+	box.custom_minimum_size = Vector2(0, PANEL_H)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(Ui.label(Strings.FIGHTING, Ui.FONT_TITLE, Ui.TEXT))
+	_panel.add_child(box)
+	var speed: Button = Ui.button("", _toggle_speed, 260.0, "Secondary")
+	speed.name = "Speed"
+	_actions.add_child(speed)
+	var skip: Button = Ui.button(Strings.SKIP, _skip, 0.0, "Secondary")
+	skip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_actions.add_child(skip)
+	_label_speed()
+
+
+func _toggle_speed() -> void:
+	_speed = (_speed + 1) % SPEEDS.size()
+	Save.set_value("battle_speed", _speed)
+	_label_speed()
+
+
+func _label_speed() -> void:
+	var b: Button = _actions.get_node_or_null("Speed") as Button
+	if b == null:
+		return
+	b.text = Strings.SPEED_1 if _speed == 0 else Strings.SPEED_2
+	b.accessibility_name = Strings.SPEED_SPOKEN % Strings.SPEED_NAMES[_speed]
+
+
+func _skip() -> void:
+	if _state != "battle":
+		return
+	_battle.run_to_end()
+	_end_battle()
 
 
 func _process(delta: float) -> void:
-	if _battle == null or _battle.result != Battle.Result.RUNNING:
+	if _state != "battle":
 		return
-	_acc += delta * BATTLE_SPEED
+	_acc += delta * SPEEDS[_speed]
 	while _acc >= run.war.step and _battle.result == Battle.Result.RUNNING:
 		_acc -= run.war.step
 		_battle.step()
 		_field.add_events(_battle.events)
-		if not _battle.events.is_empty():
-			Sfx.play("tap")
-	_field.queue_redraw()
 	if _battle.result != Battle.Result.RUNNING:
 		_end_battle()
 
 
 func _end_battle() -> void:
-	var res: Battle.Result = _battle.result
-	Ui.clear(_bottom)
-	var won: bool = res == Battle.Result.WIN
-	_info.text = "Victory!" if won else ("Draw. You lose a life." if res == Battle.Result.DRAW else "Defeat. You lose a life.")
-	Sfx.play("win" if won else "bad")
-	Sfx.buzz(40)
-	_bottom.add_child(Ui.button("Continue", func() -> void:
-		run.finish_battle(res)
-		_battle = null
-		_field.battle = null
-		_after_battle()))
+	_state = "result"
+	var won: bool = _result == Battle.Result.WIN
+	_refresh()
+	title_changed.emit(Strings.ROUND_TITLE % [_fought, run.war.rounds])
+	_clear()
+	if won:
+		_field.celebrate()
+		Sfx.play("win")
+		Sfx.buzz(30)
+	else:
+		_hud.tear(maxi(run.lives, 0))
+		Sfx.play("tear")
+		Sfx.buzz(80)
+	var box: VBoxContainer = Ui.vbox(8)
+	box.custom_minimum_size = Vector2(0, PANEL_H)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	var title: String = Strings.VICTORY if won else (Strings.DRAW if _result == Battle.Result.DRAW else Strings.DEFEAT)
+	var head: Label = Ui.label(title, Ui.FONT_BIG, Ui.GOOD if won else Ui.BAD)
+	head.accessibility_live = DisplayServer.LIVE_ASSERTIVE
+	box.add_child(head)
+	var line: String
+	if won:
+		line = Strings.ROUND_WON_LINE % [run.lives, run.war.lives]
+	elif run.lives > 0:
+		line = Strings.BANNER_FALLS % run.lives
+	else:
+		line = Strings.LAST_BANNER
+	if _result == Battle.Result.DRAW:
+		line += " " + Strings.DRAW_NOTE
+	box.add_child(Ui.label(line, Ui.FONT_SMALL, Ui.MUTED))
+	_panel.add_child(box)
+	var next: Button = Ui.button(Strings.CONTINUE_BATTLE, _continue)
+	next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_actions.add_child(next)
+	if not won and run.lives > 0:
+		_coach.say("lives", Strings.TIP_LIVES)
 
 
-func _after_battle() -> void:
-	match run.phase:
-		WarRun.Phase.WON, WarRun.Phase.LOST:
-			var won: bool = run.phase == WarRun.Phase.WON
-			if run.wins > int(Save.get_value("best_wins", 0)):
-				Save.set_value("best_wins", run.wins)
-			finished.emit(won, run.stars(), "Battles won: %d of %d\nLives left: %d" % [run.wins, run.war.rounds, maxi(run.lives, 0)])
-		WarRun.Phase.BANNER:
-			_show_banner_choice()
-		_:
-			_show_shop()
+func _continue() -> void:
+	if _state != "result":
+		return
+	_coach.done("lives")
+	_field.end_battle()
+	_battle = null
+	if record.is_over():
+		_state = "over"
+		finished.emit(run.phase == WarRun.Phase.WON, run.stars(), "")
+	elif run.phase == WarRun.Phase.BANNER:
+		_show_banner()
+	else:
+		_show_shop()
 
 
-func _show_banner_choice() -> void:
-	_refresh_hud()
-	Ui.clear(_bottom)
-	_info.text = "Raise a banner. It lasts the whole run."
+# Banners ---------------------------------------------------------------------------------
+
+func _show_banner() -> void:
+	_state = "banner"
+	_refresh()
+	_clear()
+	_coach.hide_tip()
+	_panel.add_child(Ui.label(Strings.RAISE_TITLE, Ui.FONT_TITLE, Ui.GOLD))
+	_panel.add_child(Ui.label(Strings.RAISE_LINE, Ui.FONT_SMALL, Ui.MUTED))
+	var row: HBoxContainer = Ui.hbox(int(Ui.GAP * 0.5))
 	for i: int in run.banner_offers.size():
-		var b: BannerDef = run.banner_offers[i]
+		var card: BannerCard = BannerCard.new()
+		card.setup(run.banner_offers[i])
 		var idx: int = i
-		var btn: Button = Ui.button("%s: %s" % [b.title, b.text], func() -> void:
-			run.choose_banner(idx)
-			Sfx.play("good")
-			_show_shop())
-		btn.add_theme_font_size_override("font_size", Ui.FONT_SMALL)
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_bottom.add_child(btn)
+		card.pressed.connect(func() -> void: _choose(idx))
+		row.add_child(card)
+	_panel.add_child(row)
+	Sfx.play("banner")
+
+
+func _choose(i: int) -> void:
+	if _state != "banner":
+		return
+	var b: BannerDef = run.banner_offers[i] if i < run.banner_offers.size() else null
+	if b == null or not record.choose_banner(i):
+		return
+	Sfx.play("horn", 1.2)
+	Sfx.buzz(30)
+	_coach.done("banner")
+	_toast(Strings.RAISED % b.title)
+	save_now()
+	_show_shop()
+
+
+# Keys ------------------------------------------------------------------------------------
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k: InputEventKey = event as InputEventKey
+	if k == null or not k.pressed or k.echo:
+		return
+	var handled: bool = true
+	match k.keycode:
+		KEY_1, KEY_2, KEY_3, KEY_4:
+			var n: int = int(k.keycode - KEY_1)
+			if _state == "shop":
+				_buy(n)
+			elif _state == "banner":
+				_choose(n)
+		KEY_R:
+			_reroll()
+		KEY_F:
+			_fight()
+		KEY_S:
+			if _state == "shop" and _field.selected >= 0:
+				_on_sell(_field.selected)
+		KEY_X:
+			if _state == "battle":
+				_toggle_speed()
+		KEY_SPACE:
+			if _state == "battle":
+				_skip()
+			elif _state == "result":
+				_continue()
+			else:
+				handled = false
+		_:
+			handled = false
+	if handled:
+		get_viewport().set_input_as_handled()
+
+
+func _toast(text: String) -> void:
+	var n: Node = get_parent()
+	while n != null and not n.has_method("toast"):
+		n = n.get_parent()
+	if n != null:
+		n.call("toast", text)
