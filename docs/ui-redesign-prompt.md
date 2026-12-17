@@ -1,16 +1,16 @@
 # UI REDESIGN: IMPLEMENTATION PROMPT (Bannerfall)
 
 Audience: a future working session on this app. Dense spec. Execute in phases (§17). Adapted from the Game Last Footstep redesign prompt (`docs/ui-redesign-prompt.md` in nikhil914/Game-Last-Footstep): same method (audit, design system, phased plan, accessibility, feel, screenshots, tests), translated from Kotlin/Compose to Godot.
-Repo state at time of writing: `apps/bannerfall` v1.0.0 (version code 1), commit cb9a087, one ten-round war.
+Repo state at time of writing: Bannerfall v1.0.0 (version code 1), one ten-round war. Written in the rolling-towers repo (`apps/bannerfall`, commit cb9a087); the app now lives in its own repo with the same layout at the root.
 
 ---
 
 ## 0. HARD CONSTRAINTS
 
-- Stack fixed: Godot 4.6.3 stable, GDScript with static types everywhere, Compatibility renderer, portrait 1080x1920 canvas, stretch `canvas_items`, aspect `expand`. Android only. GUT 9.6.1 (linked in by `apps/tools/test.sh`).
+- Stack fixed: Godot 4.6.3 stable, GDScript with static types everywhere, Compatibility renderer, portrait 1080x1920 canvas, stretch `canvas_items`, aspect `expand`. Android only. GUT 9.6.1 in `addons/gut`.
 - DO NOT change game rules (`rules/*.gd`), balance (`data/war.tres`, `tools/make_data.gd`) or the existing tests (`tests/unit/test_battle.gd`, `tests/unit/test_war_run.gd`). They stay green unchanged. Add tests; never weaken existing ones.
-- Work only inside `apps/bannerfall/`. `apps/_kit/`, `apps/tools/`, `addons/` and the shared release workflow belong to every app; change this app's own `kit/` copy instead.
-- `apps/tools/test.sh bannerfall` before every commit: GUT suite plus a 600-frame headless boot with no ERROR or WARNING lines.
+- Leave `tools/`, `addons/` and the release workflow alone; UI work goes in `kit/`, `view/`, `app/` and `main.gd`.
+- `tools/test.sh` before every commit: GUT suite plus a 600-frame headless boot with no ERROR or WARNING lines.
 - Bump `config/version` in `project.godot` and `version/code` in `export_presets.cfg` in the PR that ships.
 - Offline. No ads, purchases, analytics, network or plugins. No energy, no timers in the shop phase.
 - Original look only. Never the names, art, layouts or sounds of existing auto-battlers. Units are heraldic tokens drawn in code (`_draw()`), no emoji glyphs (Android fonts differ and may lack colour emoji), no imported art.
@@ -206,7 +206,7 @@ Short, plain, a little martial. "Hire", "Fight", "The line held", "The banners f
 
 ## 16. FILE PLAN
 ```
-apps/bannerfall/
+(repo root)
   app/        strings.gd, run_record.gd, records.gd, daily.gd, unit_info.gd   (RefCounted, tested)
   kit/        ui.gd (tokens, theme), shell.gd (home, settings, sheets), sfx.gd, save.gd, icon_glyph.gd
   view/       war_view.gd, field_canvas.gd (field, drag, battle, slot access buttons), unit_art.gd,

@@ -25,7 +25,7 @@ Spec: [ui-redesign-prompt.md](ui-redesign-prompt.md). Rules, data and the origin
 
 ## Checks
 
-- `apps/tools/test.sh bannerfall`: 43 tests (24 original, 19 new), boot with no errors or warnings.
+- `tools/test.sh`: 43 tests (24 original, 19 new), boot with no errors or warnings.
 - New tests: run log replay after a JSON round trip, rejected logs, records, daily seed, unit text and slot names, colour contrast and touch sizes.
 
 ## Screens
