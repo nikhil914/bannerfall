@@ -41,9 +41,9 @@ func build_title(box: VBoxContainer) -> void:
 	top.add_child(Ui.icon_button("settings", Strings.SETTINGS, show_settings))
 	box.add_child(top)
 	box.add_child(Ui.spacer())
-	var crest: Crest = Crest.new()
-	crest.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(crest)
+	var hero: Control = Crest.new() if Quality.simple_board() else TitleHero.new()
+	hero.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(hero)
 	box.add_child(Ui.label(app_title(), Ui.FONT_HUGE, Ui.TEXT))
 	box.add_child(Ui.label(Strings.TAGLINE, Ui.FONT, Ui.MUTED))
 	var rec: Dictionary = Records.from_save(Save.data)
@@ -191,6 +191,11 @@ func build_help(box: VBoxContainer) -> void:
 		box.add_child(row)
 	box.add_child(Ui.label(Strings.HELP_KEYS, Ui.FONT_TITLE, Ui.TEXT, HORIZONTAL_ALIGNMENT_LEFT))
 	box.add_child(Ui.label(Strings.HELP_KEYS_TEXT, Ui.FONT_CAPTION, Ui.MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+
+
+func extra_settings(list: VBoxContainer) -> void:
+	list.add_child(setting_row(Strings.GRAPHICS, func() -> String: return Strings.GRAPHICS_NAMES[Quality.setting()], func() -> void:
+		Save.set_value(Quality.NAMES_KEY, (Quality.setting() + 1) % Strings.GRAPHICS_NAMES.size())))
 
 
 func reset_records() -> void:

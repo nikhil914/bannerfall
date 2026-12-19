@@ -57,7 +57,14 @@ func _ready() -> void:
 
 
 func _make_stage() -> WarStage:
-	var stage: WarStage = WarStage2D.new()
+	var stage: WarStage
+	if Quality.simple_board():
+		stage = WarStage2D.new()
+	else:
+		var s3: WarStage3D = WarStage3D.new()
+		s3.quality = Quality.effective()
+		s3.style = Looks.style(Save.get_value("looks_on", {}) as Dictionary)
+		stage = s3
 	stage.run = run
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.move_requested.connect(_on_move)
@@ -69,6 +76,30 @@ func _make_stage() -> WarStage:
 	stage.enemy_tapped.connect(_on_enemy_tapped)
 	stage.drag_changed.connect(_on_drag)
 	return stage
+
+
+## Swaps the field drawer after the Graphics setting changed. The run itself is untouched.
+func rebuild_stage() -> void:
+	var at: int = _field.get_index()
+	var coach_parent: Node = _coach.get_parent()
+	coach_parent.remove_child(_coach)
+	var old: WarStage = _field
+	var battle_now: Battle = old.battle
+	var round_now: int = old.shown_round
+	remove_child(old)
+	old.queue_free()
+	_field = _make_stage()
+	_field.shown_round = round_now
+	add_child(_field)
+	move_child(_field, at)
+	_field.add_child(_coach)
+	if battle_now != null:
+		_field.start_battle(battle_now)
+	_refresh()
+
+
+func stage() -> WarStage:
+	return _field
 
 
 func help() -> void:
@@ -371,6 +402,7 @@ func _end_battle() -> void:
 		Sfx.buzz(30)
 	else:
 		_hud.tear(maxi(run.lives, 0))
+		_field.banner_lost(maxi(run.lives, 0))
 		Sfx.play("tear")
 		Sfx.buzz(80)
 	var box: VBoxContainer = Ui.vbox(8)

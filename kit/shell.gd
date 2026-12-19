@@ -39,6 +39,11 @@ func build_help(_box: VBoxContainer) -> void:
 	pass
 
 
+## Adds app rows to Settings after the shared ones.
+func extra_settings(_list: VBoxContainer) -> void:
+	pass
+
+
 ## Called when Reset records is confirmed in Settings.
 func reset_records() -> void:
 	pass
@@ -124,6 +129,7 @@ func show_settings() -> void:
 		Save.set_value("reduce_motion", not Ui.reduce_motion())))
 	list.add_child(_setting_row(Strings.BATTLE_SPEED, func() -> String: return Strings.SPEED_NAMES[clampi(int(Save.get_value("battle_speed", 0)), 0, 1)], func() -> void:
 		Save.set_value("battle_speed", (int(Save.get_value("battle_speed", 0)) + 1) % Strings.SPEED_NAMES.size())))
+	extra_settings(list)
 	list.add_child(_setting_row(Strings.TEXT_SIZE, func() -> String: return Strings.TEXT_SIZE_NAMES[clampi(int(Save.get_value("text_scale", 0)), 0, 2)], func() -> void:
 		Save.set_value("text_scale", (int(Save.get_value("text_scale", 0)) + 1) % Ui.TEXT_SCALES.size())
 		theme = Ui.theme(accent())
@@ -324,6 +330,10 @@ func _toggle(text: String, key: String, fallback: bool) -> Button:
 
 
 ## One full-width settings row: name on the left, value on the right; pressing runs change.
+func setting_row(text: String, value: Callable, change: Callable) -> Button:
+	return _setting_row(text, value, change)
+
+
 func _setting_row(text: String, value: Callable, change: Callable) -> Button:
 	var b: Button = Button.new()
 	b.theme_type_variation = &"Secondary"
