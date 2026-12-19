@@ -12,7 +12,7 @@ const PANEL_H: float = 290.0
 var record: RunRecord
 var run: WarRun
 var _hud: HudBar
-var _field: FieldCanvas
+var _field: WarStage
 var _coach: Coach
 var _panel: VBoxContainer
 var _actions: HBoxContainer
@@ -37,17 +37,7 @@ func _ready() -> void:
 	_speed = clampi(int(Save.get_value("battle_speed", 0)), 0, SPEEDS.size() - 1)
 	_hud = HudBar.new()
 	add_child(_hud)
-	_field = FieldCanvas.new()
-	_field.run = run
-	_field.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_field.move_requested.connect(_on_move)
-	_field.sell_requested.connect(_on_sell)
-	_field.selection_changed.connect(func(_s: int) -> void:
-		_inspect_enemy = -1
-		if _state == "shop":
-			_show_shop())
-	_field.enemy_tapped.connect(_on_enemy_tapped)
-	_field.drag_changed.connect(_on_drag)
+	_field = _make_stage()
 	add_child(_field)
 	_coach = Coach.new()
 	_coach.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -64,6 +54,21 @@ func _ready() -> void:
 		_show_banner()
 	else:
 		_show_shop()
+
+
+func _make_stage() -> WarStage:
+	var stage: WarStage = WarStage2D.new()
+	stage.run = run
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.move_requested.connect(_on_move)
+	stage.sell_requested.connect(_on_sell)
+	stage.selection_changed.connect(func(_s: int) -> void:
+		_inspect_enemy = -1
+		if _state == "shop":
+			_show_shop())
+	stage.enemy_tapped.connect(_on_enemy_tapped)
+	stage.drag_changed.connect(_on_drag)
+	return stage
 
 
 func help() -> void:
@@ -167,6 +172,7 @@ func _buy(i: int) -> void:
 		Sfx.buzz(20)
 		return
 	var before: int = _piece_count()
+	var had: Array = run.slots.duplicate()
 	var slot: int = record.buy(i)
 	if slot < 0:
 		Sfx.play("bonk")
@@ -176,16 +182,20 @@ func _buy(i: int) -> void:
 	_coach.done("buy")
 	_field.clear_selection()
 	if _piece_count() <= before:
-		_merged(slot)
+		_merged(slot, had)
 	else:
 		_field.land(slot)
 	save_now()
 	_show_shop()
 
 
-func _merged(slot: int) -> void:
+func _merged(slot: int, had: Array) -> void:
 	var p: Piece = run.slots[slot]
-	_field.pop(slot)
+	var sources: Array[int] = []
+	for k: int in had.size():
+		if had[k] != null and run.slots[k] != had[k] and k != slot:
+			sources.append(k)
+	_field.merge_into(slot, sources)
 	Sfx.play("merge")
 	Sfx.buzz(40)
 	_coach.done("merge")
