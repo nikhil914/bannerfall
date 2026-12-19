@@ -138,3 +138,116 @@ const HELP_UNITS: String = "Units"
 const HELP_KEYS: String = "Keys"
 const HELP_KEYS_TEXT: String = "1 to 4 hire · R reroll · F fight · S sell · Space skip battle · Tab and arrows pick a place · Enter move · Esc back"
 const CLOSE: String = "Close"
+
+const STREAK: String = "Streak %d"
+const STREAK_LINE: String = "Streak %d · best %d · %d days played"
+const STREAK_FROZE: String = "Your streak was kept with a freeze."
+const STREAK_FREEZES: String = "%d of 2 freezes ready"
+const DAILY_STREAK: String = "Daily war · %s · streak %d"
+const DAILY_PRACTICE: String = "Past dailies"
+const DAILY_PRACTICE_LINE: String = "Practice any of the last 7 daily wars. Results stay as they were."
+const PRACTICE: String = "Practice"
+const WELCOME_BACK: String = "Welcome back. Today's war is ready."
+
+const GOALS_TITLE: String = "Today's goals"
+const GOALS_ALL: String = "All of today's goals done!"
+const GOAL_DONE: String = "Goal done: %s"
+const GOAL_SWAP: String = "Swap"
+const GOAL_SWAP_SPOKEN: String = "Swap goal: %s"
+const GOAL_SPOKEN: String = "%s, %d of %d"
+const GOAL_DONE_SPOKEN: String = "%s, done"
+const GOALS_NOTE: String = "One free swap a day. New goals at midnight."
+const GOALS: Dictionary = {
+	"star2": "Make a 2 star unit",
+	"merges": "Merge 3 times",
+	"win_small": "Win a battle with 3 units or fewer",
+	"round5": "Win round 5",
+	"wins": "Win 4 battles",
+	"hire": "Hire 10 units",
+	"banner": "Raise a banner",
+	"war": "Finish a war",
+	"flawless": "Win a battle without losing a unit",
+	"full_front": "Win with your whole front row filled",
+}
+
+const LOOKS: String = "Looks"
+const LOOKS_LINE: String = "Earned by playing. Tap one you have to use it."
+const LOOK_KINDS: Dictionary = {"field": "Field", "base": "Bases", "banner": "Banners", "paint": "Paint"}
+const LOOK_DEFAULTS: Dictionary = {"field": "Spring field", "base": "Plain bases", "banner": "Plain banners", "paint": "Clay paint"}
+const LOOK_NAMES: Dictionary = {
+	"field_autumn": "Autumn field",
+	"field_snow": "Snow field",
+	"base_ring": "Ringed bases",
+	"base_gold": "Gilded bases",
+	"banner_chevron": "Chevron banners",
+	"banner_tower": "Tower banners",
+	"paint_bright": "Bright paint",
+	"paint_bronze": "Bronze paint",
+}
+const LOOK_HOW: Dictionary = {
+	"field_autumn": "Win 15 battles",
+	"field_snow": "Finish 8 wars",
+	"base_ring": "Finish all daily goals on 2 days",
+	"base_gold": "Win a war",
+	"banner_chevron": "Finish 3 daily wars",
+	"banner_tower": "Win 40 battles",
+	"paint_bright": "Finish all daily goals on 5 days",
+	"paint_bronze": "Make a 3 star unit",
+}
+const LOOK_IN_USE: String = "In use"
+const LOOK_USE: String = "Use"
+const LOOK_PROGRESS: String = "%s · %d of %d"
+const LOOK_SPOKEN: String = "%s, %s"
+const NEW_LOOK: String = "New look: %s"
+const NEXT_LOOK: String = "Next look: %s · %d of %d"
+const CODEX: String = "Unit book"
+const CODEX_LINE: String = "Best star %d · best war %d battles"
+const CODEX_NONE: String = "Not hired yet"
+
+const RECORDS_TITLE: String = "Records"
+const STATS: String = "Stats"
+const STAT_ROWS: Array = [
+	["Days played", "days"],
+	["Wars finished", "wars"],
+	["Wars won", "wars_won"],
+	["Battles won", "rounds_won"],
+	["Daily wars", "dailies"],
+	["Units hired", "hires"],
+]
+const STAT_STREAK: String = "Streak"
+const STAT_BEST_STREAK: String = "Best streak"
+const STAT_BEST_WAR: String = "Best war"
+const STAT_BEST_WAR_VALUE: String = "%d of %d battles"
+const STAT_FEWEST: String = "Fewest banners lost"
+const STAT_FAVOURITE: String = "Favourite unit"
+const STAT_NONE: String = "-"
+const ACHIEVEMENTS_TITLE: String = "Achievements"
+const ACHIEVED: String = "Achievement: %s"
+const ACHIEVEMENT_PROGRESS: String = "%d of %d"
+const ACHIEVEMENTS: Dictionary = {
+	"battles_10": ["Holding the line", "Win 10 battles"],
+	"battles_50": ["Seasoned", "Win 50 battles"],
+	"battles_200": ["Old guard", "Win 200 battles"],
+	"wars_1": ["First war", "Finish a war"],
+	"wars_10": ["Campaigner", "Finish 10 wars"],
+	"wars_50": ["Long service", "Finish 50 wars"],
+	"victory_1": ["The line held", "Win a war"],
+	"victory_5": ["Banner keeper", "Win 5 wars"],
+	"victory_20": ["Hall of banners", "Win 20 wars"],
+	"hire_50": ["Recruiter", "Hire 50 units"],
+	"hire_200": ["Quartermaster", "Hire 200 units"],
+	"star3": ["Three stars", "Make a 3 star unit"],
+	"perfect": ["Not a thread lost", "Win a war with all 3 banners"],
+	"few": ["Few but bold", "Win a battle with 2 units or fewer"],
+	"dailies_7": ["Regular", "Finish 7 daily wars"],
+}
+const HISTORY: String = "Last wars"
+const HISTORY_ROW: String = "%s · %d of %d battles · seed %d"
+const HISTORY_DAILY: String = "daily"
+const HISTORY_EMPTY: String = "Finished wars show here."
+const REPLAY: String = "Replay"
+const REPLAY_SPOKEN: String = "Replay the war with seed %d"
+const NEW_WAR: String = "New war"
+const REPLAY_WAR: String = "Replay this war"
+const STEP_HERE: String = "A good place to stop. Your records are saved."
+const FIRST_WAR_DONE: String = "Daily wars, goals and looks are now open."

@@ -21,7 +21,7 @@ func _ready() -> void:
 	add_child(_vp)
 	var world: Node3D = Node3D.new()
 	_vp.add_child(world)
-	var style: Dictionary = Looks.style(Save.get_value("looks_on", {}) as Dictionary)
+	var style: Dictionary = Looks.style(Collection.equipped(Progress.stats(Save.data), Save.get_value("looks_on", {}) as Dictionary))
 	var env: Environment = Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR

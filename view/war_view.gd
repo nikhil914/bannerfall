@@ -5,6 +5,8 @@ extends VBoxContainer
 
 signal finished(won: bool, stars: int, text: String)
 signal title_changed(text: String)
+## Play events for stats, goals and unlocks: hire, merge, battle, banner.
+signal progress(event: String, info: Dictionary)
 
 const SPEEDS: Array[float] = [1.5, 3.0]
 const PANEL_H: float = 290.0
@@ -25,6 +27,8 @@ var _speed: int = 0
 var _inspect_enemy: int = -1
 var _state: String = ""
 var _fought: int = 1
+var _fought_units: int = 0
+var _fought_front: bool = false
 
 
 func setup(rec: RunRecord) -> void:
@@ -63,7 +67,7 @@ func _make_stage() -> WarStage:
 	else:
 		var s3: WarStage3D = WarStage3D.new()
 		s3.quality = Quality.effective()
-		s3.style = Looks.style(Save.get_value("looks_on", {}) as Dictionary)
+		s3.style = Looks.style(Collection.equipped(Progress.stats(Save.data), Save.get_value("looks_on", {}) as Dictionary))
 		stage = s3
 	stage.run = run
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -213,8 +217,10 @@ func _buy(i: int) -> void:
 	Sfx.haptic("tick")
 	_coach.done("buy")
 	_field.clear_selection()
+	progress.emit("hire", {"id": def.id})
 	if _piece_count() <= before:
 		_merged(slot, had)
+		progress.emit("merge", {"star": (run.slots[slot] as Piece).star})
 	else:
 		_field.land(slot)
 	save_now()
@@ -334,6 +340,10 @@ func _fight() -> void:
 	_field.clear_selection()
 	_inspect_enemy = -1
 	_fought = run.round
+	_fought_units = run.field_count()
+	_fought_front = true
+	for c: int in run.war.cols:
+		_fought_front = _fought_front and run.slots[c] != null
 	_field.shown_round = run.round
 	_battle = run.start_battle()
 	_result = run.start_battle().run_to_end()
@@ -394,6 +404,11 @@ func _process(delta: float) -> void:
 func _end_battle() -> void:
 	_state = "result"
 	var won: bool = _result == Battle.Result.WIN
+	var lost_units: int = 0
+	for f: Battle.Fighter in _battle.fighters:
+		if f.side == 0 and not f.alive:
+			lost_units += 1
+	progress.emit("battle", {"won": won, "round": _fought, "units": _fought_units, "lost_units": lost_units, "full_front": _fought_front})
 	_refresh()
 	title_changed.emit(Strings.ROUND_TITLE % [_fought, run.war.rounds])
 	_clear()
@@ -475,6 +490,7 @@ func _choose(i: int) -> void:
 	Sfx.play("horn", 1.2)
 	Sfx.haptic("select")
 	_coach.done("banner")
+	progress.emit("banner", {})
 	_toast(Strings.RAISED % b.title)
 	save_now()
 	_show_shop()

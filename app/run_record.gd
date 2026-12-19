@@ -7,7 +7,11 @@ var run: WarRun
 var seed: int = 0
 ## Date string of a daily war, or "" for a normal campaign.
 var daily: String = ""
+## Date of a past daily played again for practice, or "". Practice never changes daily results.
+var practice: String = ""
 var actions: Array = []
+## Unit id -> highest star owned during this war.
+var stars_seen: Dictionary = {}
 
 
 func _init(war: WarDef, run_seed: int, daily_date: String = "") -> void:
@@ -21,6 +25,10 @@ func buy(i: int) -> int:
 	var slot: int = run.buy(i)
 	if slot >= 0:
 		actions.append(["buy", i])
+		for p: Variant in run.slots:
+			if p != null:
+				var pc: Piece = p
+				stars_seen[pc.def.id] = maxi(int(stars_seen.get(pc.def.id, 0)), pc.star)
 	return slot
 
 
@@ -72,7 +80,10 @@ func is_over() -> bool:
 
 
 func to_dict() -> Dictionary:
-	return {"seed": seed, "daily": daily, "actions": actions.duplicate(true)}
+	var d: Dictionary = {"seed": seed, "daily": daily, "actions": actions.duplicate(true)}
+	if practice != "":
+		d["practice"] = practice
+	return d
 
 
 ## Rebuilds a run from to_dict() output. Returns null when the log does not replay cleanly.
@@ -80,6 +91,7 @@ static func from_dict(war: WarDef, d: Dictionary) -> RunRecord:
 	if not d.has("seed") or not (d.get("actions") is Array):
 		return null
 	var rec: RunRecord = RunRecord.new(war, int(d["seed"]), str(d.get("daily", "")))
+	rec.practice = str(d.get("practice", ""))
 	for a: Variant in d["actions"]:
 		if not (a is Array) or (a as Array).is_empty():
 			return null
