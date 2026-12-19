@@ -10,6 +10,7 @@ const PITCH_DEG: float = 50.0
 const FIG_FORWARD: float = 0.1
 const DRAG_HEIGHT: float = 0.35
 const ENEMY_BASE: int = 12
+const MAX_NUMBERS: int = 8
 
 var style: Dictionary = {}
 var quality: int = Quality.Level.HIGH
@@ -35,6 +36,16 @@ var _focus: int = -1
 var _focus_enemy: bool = false
 var _lineup: Array = []
 var _lineup_round: int = -1
+var _clock: EffectsClock = EffectsClock.new()
+var _fx: StageFx
+var _numbers: Array[Dictionary] = []
+var _felled: int = 0
+var _cheer: float = 0.0
+var _idle: bool = true
+var _banner_amp: float = 0.05
+## Banners shown standing. During a battle the run already counts its result, so this only
+## drops when the view says a banner fell.
+var _standing: int = -1
 
 
 ## Animation state of one figure.
@@ -57,6 +68,10 @@ class Fig:
 	var gather: float = 0.0
 	var gather_to: Vector3 = Vector3.ZERO
 	var height: float = 0.6
+	var pop_delay: float = 0.0
+	var dust: bool = false
+	## An arrow is still flying at this figure; it falls when it lands.
+	var pending: bool = false
 
 
 func _ready() -> void:
@@ -141,6 +156,11 @@ func _build_scene() -> void:
 	add_child(_overlay)
 	move_child(_overlay, 1)
 	_make_materials(p)
+	_idle = bool(p["idle"])
+	_clock.calm = Ui.reduce_motion()
+	_clock.shake_level = clampi(int(Save.get_value("shake", 2)), 0, 2)
+	for i: int in MAX_NUMBERS:
+		_numbers.append({"t": 0.0})
 	var we: WorldEnvironment = WorldEnvironment.new()
 	_env = Environment.new()
 	_env.background_mode = Environment.BG_COLOR
@@ -191,6 +211,8 @@ func _build_scene() -> void:
 		f.node.visible = false
 		_world.add_child(f.node)
 		_figs.append(f)
+	_fx = StageFx.new(_world, _mats["fx"])
+	_fx.budget = float(p["particles"])
 	for i: int in run.war.lives + 1:
 		var bn: MeshInstance3D = MeshInstance3D.new()
 		bn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -236,7 +258,8 @@ func _make_materials(p: Dictionary) -> void:
 	_mats["flash"] = flash
 	var banner: ShaderMaterial = ShaderMaterial.new()
 	banner.shader = _banner_shader()
-	banner.set_shader_parameter("amp", 0.05 if bool(p["idle"]) and not Ui.reduce_motion() else 0.0)
+	_banner_amp = 0.05 if bool(p["idle"]) and not Ui.reduce_motion() else 0.0
+	banner.set_shader_parameter("amp", _banner_amp)
 	_mats["banner"] = banner
 
 
@@ -429,6 +452,8 @@ func _lineup_now() -> Array:
 
 
 func _sync() -> void:
+	if battle == null or _standing < 0:
+		_standing = maxi(run.lives, 0)
 	if _figs.is_empty() or size.x <= 1.0:
 		return
 	for i: int in run.slots.size():
@@ -478,60 +503,150 @@ func _on_focus(index: int, enemy: bool) -> void:
 
 # Events -----------------------------------------------------------------------------------
 
+func effects_clock() -> EffectsClock:
+	return _clock
+
+
+func _drop_back(slot: int, from: Vector2) -> void:
+	var f: Fig = _figs[slot]
+	f.back = 1.0
+	f.back_from = to_world(from, DRAG_HEIGHT)
+
+
 func land(slot: int) -> void:
 	super.land(slot)
 	var f: Fig = _figs[slot]
 	f.drop = 1.0
+	f.dust = true
 
 
 func merge_into(slot: int, sources: Array[int]) -> void:
 	super.merge_into(slot, sources)
-	_figs[slot].pop = 1.0
+	var f: Fig = _figs[slot]
+	var calm: bool = Ui.reduce_motion()
+	for k: int in sources:
+		if not calm:
+			_fx.stream(_figs[k].home, f.home, Ui.GOLD, 6, 0.22)
+	f.pop_delay = 0.0 if calm else 0.22
+	f.pop = 1.0
+	var p: Piece = run.slots[slot]
+	if p != null and p.star >= 3:
+		_clock.hit_stop(0.08)
+		_clock.add_trauma(0.3)
 
 
 func start_battle(b: Battle) -> void:
 	_hop = 0.0
+	_felled = 0
+	_fx.clear()
+	for n: Dictionary in _numbers:
+		n["t"] = 0.0
 	super.start_battle(b)
 	for f: Fig in _figs:
 		f.dead = false
 		f.fall = 0.0
+		f.pending = false
 
 
 func end_battle() -> void:
 	super.end_battle()
+	_fx.clear()
+	for n: Dictionary in _numbers:
+		n["t"] = 0.0
 	for f: Fig in _figs:
 		f.dead = false
 		f.fall = 0.0
 		f.lunge = 0.0
 		f.flash = 0.0
+		f.pending = false
 
 
 func celebrate() -> void:
+	_cheer = 1.0
 	if not Ui.reduce_motion():
 		_hop = 1.0
+		var c: Vector3 = to_world(Vector2(size.x * 0.5, slot_rect(0).position.y))
+		_fx.confetti(c, 1.6, 40)
 
 
 func banner_lost(standing: int) -> void:
+	_standing = standing
 	if standing >= 0 and standing < _banner_fall.size():
 		_banner_fall[standing] = 0.001
 
 
 func add_events(events: Array[Dictionary]) -> void:
+	var calm: bool = Ui.reduce_motion()
+	var cast: Dictionary = {}
 	for e: Dictionary in events:
 		var a: Battle.Fighter = e["from"]
 		var b: Battle.Fighter = e["to"]
 		var fa: Fig = _fig_of(a)
 		var fb: Fig = _fig_of(b)
 		var heal: bool = bool(e["heal"])
-		if not heal and not Ui.reduce_motion():
+		var amount: int = int(round(float(e["amount"])))
+		var first: bool = not cast.has(a)
+		cast[a] = true
+		if heal:
+			fb.flash = 0.6
+			if not calm:
+				_fx.rise(fb.home + Vector3(0, 0.1, 0), Ui.GOOD, 5)
+			Sfx.play("heal", randf_range(0.95, 1.05))
+			_number(fb, amount, true)
+			continue
+		if first and not calm:
 			fa.lunge = 1.0
 			fa.dir = (fb.home - fa.home).normalized()
-		fb.flash = 1.0
-		Sfx.play("heal" if heal else "hit", randf_range(0.92, 1.08))
-		if not b.alive and not fb.dead:
+		var dead_now: bool = not b.alive and not fb.dead
+		if dead_now:
 			fb.dead = true
-			fb.fall = 1.0
-			Sfx.play("fall")
+		if a.def.role == UnitDef.Role.RANGED and first and not calm:
+			var from: Vector3 = fa.home + Vector3(0, fa.height * 0.7, 0)
+			var to: Vector3 = fb.home + Vector3(0, fb.height * 0.5, 0)
+			if dead_now:
+				fb.pending = true
+			_fx.arrow(from, to, 0.2, _impact.bind(fb, amount, dead_now, b.side, false))
+			continue
+		if a.def.role == UnitDef.Role.SPLASH and first and not calm:
+			_fx.ring(fb.home, Color("#ffb04a"), 0.75)
+			_fx.burst(fb.home + Vector3(0, 0.15, 0), Color("#ff8a3a"), 8, 0.9, 0.7, 0.45, 0.04)
+		_impact(fb, amount, dead_now, b.side, true)
+
+
+## A hit lands: flash, sparks, number and maybe a fall.
+func _impact(fb: Fig, amount: int, dead_now: bool, side: int, melee: bool) -> void:
+	fb.flash = 1.0
+	Sfx.play("hit", randf_range(0.92, 1.08))
+	if not Ui.reduce_motion() and melee:
+		_fx.burst(fb.home + Vector3(0, fb.height * 0.5, 0), Color("#f2f2f6"), 3, 0.7, 0.5, 0.25, 0.03)
+	_number(fb, amount, false)
+	if dead_now:
+		fb.pending = false
+		fb.fall = 1.0
+		Sfx.play("fall", Sfx.chain_pitch(_felled) if side == 1 else 0.9)
+		if side == 1:
+			_felled += 1
+		Sfx.haptic("thud" if side == 0 else "tick")
+		_clock.hit_stop(0.06)
+		_clock.add_trauma(0.25)
+		if not Ui.reduce_motion():
+			_fx.burst(fb.home + Vector3(0, 0.08, 0), Color("#c9c4d6"), 6, 0.5, 0.3, 0.5, 0.05, 0.3)
+
+
+func _number(fb: Fig, amount: int, heal: bool) -> void:
+	if amount <= 0:
+		return
+	var slot: Dictionary = _numbers[0]
+	for n: Dictionary in _numbers:
+		if float(n["t"]) <= 0.0:
+			slot = n
+			break
+		if float(n["t"]) < float(slot["t"]):
+			slot = n
+	slot["t"] = 1.0
+	slot["at"] = fb.home + Vector3(randf_range(-0.22, 0.22), fb.height + randf_range(0.25, 0.4), 0)
+	slot["text"] = ("+%d" % amount) if heal else str(amount)
+	slot["heal"] = heal
 
 
 func _fig_of(f: Battle.Fighter) -> Fig:
@@ -543,7 +658,7 @@ func is_busy() -> bool:
 	for f: Fig in _figs:
 		if f.drop > 0.0 or f.pop > 0.0 or f.back > 0.0:
 			return true
-	return _hop > 0.0
+	return _hop > 0.0 or _fx.busy()
 
 
 # Frame ------------------------------------------------------------------------------------
@@ -551,14 +666,27 @@ func is_busy() -> bool:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _figs.is_empty():
 		return
-	_time += delta
+	var d: float = _clock.advance(delta)
+	_time += d
 	var calm: bool = Ui.reduce_motion()
+	_clock.calm = calm
+	var sh: Vector3 = _clock.shake()
+	_camera.h_offset = sh.x
+	_camera.v_offset = sh.y
+	_camera.rotation.z = deg_to_rad(sh.z)
+	if battle != null:
+		# A skipped battle sends no events: units that fell are simply gone.
+		for fi: Battle.Fighter in battle.fighters:
+			var fg: Fig = _fig_of(fi)
+			if not fi.alive and not fg.dead:
+				fg.dead = true
+				fg.fall = 0.0
 	var shadow_mm: MultiMesh = _shadows.multimesh
 	var ns: int = 0
 	for i: int in _figs.size():
 		var f: Fig = _figs[i]
-		_tick_fig(f, delta)
-		var visible_now: bool = f.shown and not (f.dead and f.fall <= 0.0)
+		_tick_fig(f, d)
+		var visible_now: bool = f.shown and not (f.dead and f.fall <= 0.0 and not f.pending)
 		f.node.visible = visible_now
 		if not visible_now:
 			continue
@@ -568,16 +696,28 @@ func _process(delta: float) -> void:
 		if i == _drag_slot:
 			pos = to_world(_drag_pos - Vector2(0, LIFT), DRAG_HEIGHT)
 			sc = Vector3(1.08, 1.08, 1.08)
+		elif i == _press_slot and _drag_slot < 0 and battle == null:
+			pos.y += 0.06
+			sc = Vector3(1.04, 0.94, 1.04)
+		if f.back > 0.0:
+			pos = f.home.lerp(f.back_from, f.back * f.back)
 		if f.drop > 0.0:
 			var t: float = 1.0 - f.drop
 			pos.y += (1.0 - _ease_out_bounce(t)) * 0.6 if not calm else 0.0
-		if f.pop > 0.0 and not calm:
+		if f.pop > 0.0 and f.pop_delay <= 0.0 and not calm:
 			var k: float = sin(f.pop * PI)
-			sc = Vector3(1.0 + 0.2 * k, 1.0 + 0.25 * k, 1.0 + 0.2 * k)
+			sc = Vector3(1.0 + 0.16 * k, 1.0 + 0.24 * k, 1.0 + 0.16 * k)
 		if f.lunge > 0.0:
-			pos += f.dir * 0.2 * sin(f.lunge * PI)
+			var k: float = sin(f.lunge * PI)
+			pos += f.dir * 0.2 * k
+			pos.y += 0.05 * k
+			sc = Vector3(1.0 - 0.06 * k, 1.0 + 0.1 * k, 1.0 - 0.06 * k)
 		if _hop > 0.0 and i < ENEMY_BASE and not f.dead and battle != null:
-			pos.y += absf(sin(_hop * PI * 2.0)) * 0.12
+			var h: float = absf(sin(_hop * PI * 2.0))
+			pos.y += h * 0.12
+			sc = Vector3(1.0 - 0.05 * h, 1.0 + 0.08 * h, 1.0 - 0.05 * h)
+		if _idle and not calm and battle == null and f.drop <= 0.0 and f.pop <= 0.0:
+			sc.y *= 1.0 + 0.018 * sin(_time * 2.2 + float(i) * 1.7)
 		if f.dead:
 			var k: float = 1.0 - f.fall
 			if not calm:
@@ -598,15 +738,35 @@ func _process(delta: float) -> void:
 			shadow_mm.set_instance_color(ns, Color(1, 1, 1, (1.0 - clampf(lift, 0.0, 0.6)) * (1.0 - f.node.transparency)))
 			ns += 1
 	shadow_mm.visible_instance_count = ns
-	_hop = maxf(0.0, _hop - delta / 0.8)
+	_hop = maxf(0.0, _hop - d / 0.8)
+	_cheer = maxf(0.0, _cheer - d / 1.2)
+	(_mats["banner"] as ShaderMaterial).set_shader_parameter("amp", _banner_amp * (1.0 + 2.0 * _cheer) if not calm else 0.0)
+	_fx.update(d)
+	for n: Dictionary in _numbers:
+		if float(n["t"]) > 0.0:
+			n["t"] = float(n["t"]) - d / 0.7
+			if not calm:
+				n["at"] = (n["at"] as Vector3) + Vector3(0, 0.35 * d, 0)
 	_update_marks()
-	_update_banners(delta)
+	_update_banners(d)
 	_overlay.queue_redraw()
 
 
 func _tick_fig(f: Fig, delta: float) -> void:
+	var was_dropping: bool = f.drop > 0.0
 	f.drop = maxf(0.0, f.drop - delta / 0.32)
-	f.pop = maxf(0.0, f.pop - delta / Ui.SLOW)
+	if was_dropping and f.drop <= 0.0 and f.dust:
+		f.dust = false
+		if not Ui.reduce_motion():
+			_fx.burst(f.home + Vector3(0, 0.03, 0), Color("#d8ccb4"), 6, 0.6, 0.2, 0.35, 0.035, 0.2)
+	if f.pop_delay > 0.0:
+		f.pop_delay -= delta
+		if f.pop_delay <= 0.0 and not Ui.reduce_motion():
+			_fx.ring(f.home, Ui.GOLD, 0.6)
+			_fx.burst(f.home + Vector3(0, 0.2, 0), Ui.GOLD, 10, 1.0, 0.9, 0.5)
+	else:
+		f.pop = maxf(0.0, f.pop - delta / 0.26)
+	f.back = maxf(0.0, f.back - delta / Ui.BASE)
 	f.lunge = maxf(0.0, f.lunge - delta / (Ui.FAST * 1.5))
 	f.flash = maxf(0.0, f.flash - delta / (Ui.FAST * 1.5))
 	if f.dead and f.fall > 0.0:
@@ -659,7 +819,7 @@ func _update_marks() -> void:
 
 
 func _update_banners(delta: float) -> void:
-	var lives: int = maxi(run.lives, 0)
+	var lives: int = _standing
 	for i: int in _banners.size():
 		var bn: Node3D = _banners[i]
 		if not bn.has_meta("home"):
@@ -709,7 +869,16 @@ func _draw_overlay() -> void:
 			var bar: Rect2 = Rect2(top + Vector2(-_cell * 0.34, -16), Vector2(_cell * 0.68, 14))
 			_overlay.draw_rect(bar.grow(3), Color(Ui.BG, 0.85))
 			_overlay.draw_rect(Rect2(bar.position, Vector2(bar.size.x * fi.hp / fi.max_hp, bar.size.y)), Ui.GOOD if fi.side == 0 else Ui.BAD)
-	elif _drag_slot >= 0 and _over_sell:
+	var nsz: int = Ui.fs(Ui.FONT_SMALL)
+	for n: Dictionary in _numbers:
+		var t: float = float(n["t"])
+		if t <= 0.0:
+			continue
+		var at: Vector2 = to_screen(n["at"]) - Vector2(100, 0)
+		var col: Color = Ui.GOOD if bool(n["heal"]) else Ui.TEXT
+		_overlay.draw_string_outline(font, at, str(n["text"]), HORIZONTAL_ALIGNMENT_CENTER, 200, nsz, 10, Color(Ui.BG, minf(1.0, t * 2.0)))
+		_overlay.draw_string(font, at, str(n["text"]), HORIZONTAL_ALIGNMENT_CENTER, 200, nsz, Color(col, minf(1.0, t * 2.0)))
+	if battle == null and _drag_slot >= 0 and _over_sell:
 		var at: Vector2 = _drag_pos - Vector2(0, LIFT + _cell * 0.6)
 		_text(font, at - Vector2(size.x * 0.5, 0), Strings.SELL % (run.slots[_drag_slot] as Piece).value(), size.x, small, Ui.BAD.lightened(0.3))
 

@@ -196,6 +196,7 @@ func _gui_input(event: InputEvent) -> void:
 		_drag_slot = _press_slot
 		_set_selected(-1)
 		Sfx.play("tap", 1.2)
+		Sfx.haptic("select")
 		drag_changed.emit(_drag_slot)
 	if _drag_slot >= 0:
 		_drag_pos = mm.position
@@ -203,6 +204,8 @@ func _gui_input(event: InputEvent) -> void:
 		var hover: int = _slot_at(lifted)
 		if hover < 0:
 			hover = _slot_at(_drag_pos)
+		if hover != _hover and hover >= 0:
+			Sfx.haptic("tick")
 		_hover = hover
 		_over_sell = sell_rect.has_area() and sell_rect.has_point(get_global_transform() * _drag_pos)
 		_changed()
@@ -245,6 +248,7 @@ func _activate(s: int) -> void:
 	if selected < 0:
 		if run.slots[s] != null:
 			Sfx.play("tap")
+			Sfx.haptic("tick")
 			_set_selected(s)
 	elif s == selected:
 		_set_selected(-1)

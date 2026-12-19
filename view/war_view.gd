@@ -200,7 +200,7 @@ func _buy(i: int) -> void:
 		if i < _cards.size():
 			_cards[i].bonk()
 		Sfx.play("bonk")
-		Sfx.buzz(20)
+		Sfx.haptic("error")
 		return
 	var before: int = _piece_count()
 	var had: Array = run.slots.duplicate()
@@ -210,6 +210,7 @@ func _buy(i: int) -> void:
 		_toast(Strings.FULL)
 		return
 	Sfx.play("coin")
+	Sfx.haptic("tick")
 	_coach.done("buy")
 	_field.clear_selection()
 	if _piece_count() <= before:
@@ -228,7 +229,7 @@ func _merged(slot: int, had: Array) -> void:
 			sources.append(k)
 	_field.merge_into(slot, sources)
 	Sfx.play("merge")
-	Sfx.buzz(40)
+	Sfx.haptic("success")
 	_coach.done("merge")
 	_toast(Strings.MERGED % [p.def.title, p.star])
 
@@ -247,7 +248,7 @@ func _reroll() -> void:
 func _on_move(a: int, b: int) -> void:
 	if record.move(a, b):
 		Sfx.play("place")
-		Sfx.buzz(10)
+		Sfx.haptic("select")
 		_field.land(b)
 		if run.field_count() > 0:
 			_coach.done("place")
@@ -258,7 +259,7 @@ func _on_move(a: int, b: int) -> void:
 func _on_sell(slot: int) -> void:
 	if record.sell(slot):
 		Sfx.play("coin", 1.2)
-		Sfx.buzz(10)
+		Sfx.haptic("tick")
 		_field.clear_selection()
 		save_now()
 	_show_shop()
@@ -399,12 +400,12 @@ func _end_battle() -> void:
 	if won:
 		_field.celebrate()
 		Sfx.play("win")
-		Sfx.buzz(30)
+		Sfx.haptic("success")
 	else:
 		_hud.tear(maxi(run.lives, 0))
 		_field.banner_lost(maxi(run.lives, 0))
 		Sfx.play("tear")
-		Sfx.buzz(80)
+		Sfx.haptic("thud")
 	var box: VBoxContainer = Ui.vbox(8)
 	box.custom_minimum_size = Vector2(0, PANEL_H)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -472,7 +473,7 @@ func _choose(i: int) -> void:
 	if b == null or not record.choose_banner(i):
 		return
 	Sfx.play("horn", 1.2)
-	Sfx.buzz(30)
+	Sfx.haptic("select")
 	_coach.done("banner")
 	_toast(Strings.RAISED % b.title)
 	save_now()

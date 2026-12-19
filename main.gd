@@ -132,7 +132,7 @@ func _on_finished(won: bool, stars: int, _text: String) -> void:
 	Save.data.erase("run")
 	Save.flush()
 	Sfx.play("win" if won else "lose")
-	Sfx.buzz(60)
+	Sfx.haptic("success" if won else "thud")
 	var box: VBoxContainer = Ui.vbox(Ui.GAP)
 	var head: Label = Ui.label(Strings.END_WON if won else Strings.END_LOST, Ui.FONT_BIG, Ui.GOOD if won else Ui.BAD)
 	head.accessibility_live = DisplayServer.LIVE_ASSERTIVE
@@ -196,6 +196,8 @@ func build_help(box: VBoxContainer) -> void:
 func extra_settings(list: VBoxContainer) -> void:
 	list.add_child(setting_row(Strings.GRAPHICS, func() -> String: return Strings.GRAPHICS_NAMES[Quality.setting()], func() -> void:
 		Save.set_value(Quality.NAMES_KEY, (Quality.setting() + 1) % Strings.GRAPHICS_NAMES.size())))
+	list.add_child(setting_row(Strings.SHAKE, func() -> String: return Strings.SHAKE_NAMES[clampi(int(Save.get_value("shake", 2)), 0, 2)], func() -> void:
+		Save.set_value("shake", (clampi(int(Save.get_value("shake", 2)), 0, 2) + 1) % Strings.SHAKE_NAMES.size())))
 
 
 func reset_records() -> void:
