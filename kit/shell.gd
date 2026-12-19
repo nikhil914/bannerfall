@@ -13,6 +13,9 @@ var _screen: String = ""
 var _level: int = 0
 var _game: Control
 var _title_label: Label
+var _perf: Label
+var _perf_t: float = 0.0
+var _version_taps: int = 0
 
 
 func app_title() -> String:
@@ -36,6 +39,11 @@ func build_title(_box: VBoxContainer) -> void:
 
 ## Builds the How to play sheet into box.
 func build_help(_box: VBoxContainer) -> void:
+	pass
+
+
+## Adds app rows to Settings after the shared ones.
+func extra_settings(_list: VBoxContainer) -> void:
 	pass
 
 
@@ -124,6 +132,7 @@ func show_settings() -> void:
 		Save.set_value("reduce_motion", not Ui.reduce_motion())))
 	list.add_child(_setting_row(Strings.BATTLE_SPEED, func() -> String: return Strings.SPEED_NAMES[clampi(int(Save.get_value("battle_speed", 0)), 0, 1)], func() -> void:
 		Save.set_value("battle_speed", (int(Save.get_value("battle_speed", 0)) + 1) % Strings.SPEED_NAMES.size())))
+	extra_settings(list)
 	list.add_child(_setting_row(Strings.TEXT_SIZE, func() -> String: return Strings.TEXT_SIZE_NAMES[clampi(int(Save.get_value("text_scale", 0)), 0, 2)], func() -> void:
 		Save.set_value("text_scale", (int(Save.get_value("text_scale", 0)) + 1) % Ui.TEXT_SCALES.size())
 		theme = Ui.theme(accent())
@@ -139,9 +148,53 @@ func show_settings() -> void:
 	scroll.add_child(list)
 	box.add_child(scroll)
 	var version: String = str(ProjectSettings.get_setting("application/config/version", ""))
-	box.add_child(Ui.label("%s %s" % [app_title(), version], Ui.FONT_CAPTION, Ui.MUTED))
+	var vl: Label = Ui.label("%s %s" % [app_title(), version], Ui.FONT_CAPTION, Ui.MUTED)
+	if OS.is_debug_build():
+		# Debug builds: five taps on the version line show the frame overlay.
+		vl.mouse_filter = Control.MOUSE_FILTER_STOP
+		_version_taps = 0
+		vl.gui_input.connect(func(e: InputEvent) -> void:
+			var mb: InputEventMouseButton = e as InputEventMouseButton
+			if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				_version_taps += 1
+				if _version_taps >= 5:
+					_version_taps = 0
+					set_perf_overlay(_perf == null))
+	box.add_child(vl)
 	_root.add_child(box)
 	(list.get_child(0) as Control).grab_focus.call_deferred()
+
+
+## Three-line frame overlay (fps, draw calls, triangles). Debug builds only.
+func set_perf_overlay(on: bool) -> void:
+	if not OS.is_debug_build():
+		return
+	if not on:
+		if _perf != null:
+			_perf.queue_free()
+		_perf = null
+		return
+	if _perf != null:
+		return
+	_perf = Ui.label("", Ui.FONT_CAPTION, Ui.GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+	_perf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_perf.position = Vector2(Ui.PAD, 8)
+	_perf.z_index = 100
+	add_child(_perf)
+
+
+func _process(delta: float) -> void:
+	if _perf == null:
+		return
+	_perf_t -= delta
+	if _perf_t > 0.0:
+		return
+	_perf_t = 0.5
+	_perf.text = "%d fps\n%d draws\n%d tris" % [
+		int(Performance.get_monitor(Performance.TIME_FPS)),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+	]
 
 
 func start_game(level: int) -> void:
@@ -324,6 +377,10 @@ func _toggle(text: String, key: String, fallback: bool) -> Button:
 
 
 ## One full-width settings row: name on the left, value on the right; pressing runs change.
+func setting_row(text: String, value: Callable, change: Callable) -> Button:
+	return _setting_row(text, value, change)
+
+
 func _setting_row(text: String, value: Callable, change: Callable) -> Button:
 	var b: Button = Button.new()
 	b.theme_type_variation = &"Secondary"

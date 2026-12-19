@@ -9,7 +9,7 @@ Everything needed to pick up Bannerfall as its own project, without reading the 
 | Game | Bannerfall |
 | Type | Standalone Android app, portrait |
 | Package | `com.redbrickdev.bannerfall` |
-| Version | 1.0.0 (version code 1) |
+| Version | 1.2.0 (version code 3) |
 | Engine | Godot 4.6.3 stable, GDScript, Compatibility renderer |
 | Tests | GUT 9.6.1, kept in `addons/gut` |
 | Code | [nikhil914/bannerfall](https://github.com/nikhil914/bannerfall), split out of [`apps/bannerfall/`](https://github.com/nikhil914/rolling-towers/tree/main/apps/bannerfall) in [nikhil914/rolling-towers](https://github.com/nikhil914/rolling-towers) with its history |
@@ -47,7 +47,8 @@ All paths are relative to the repository root.
 | `export_presets.cfg` | One Android preset. Package `com.redbrickdev.bannerfall`, arm64-v8a and armeabi-v7a, no Gradle build, app data backup off. Exports exclude `tests/*`, `tools/*`, `addons/*` |
 | `main.tscn`, `main.gd` | Entry scene. `main.gd` extends `Shell` (`kit/shell.gd`) and plugs in the title, levels and game view |
 | `rules/` | Game rules, no Node dependencies: `banner_def.gd` (BannerDef), `battle.gd` (Battle), `piece.gd` (Piece), `unit_def.gd` (UnitDef), `war_def.gd` (WarDef), `war_run.gd` (WarRun) |
-| `view/` | Thin views that draw rules state and forward input: `war_view.gd`, `field_canvas.gd`, `unit_art.gd` |
+| `app/` | App state with no Nodes: `run_record.gd` (saved run log), `records.gd`, `daily.gd`, `streak.gd`, `daily_goals.gd`, `collection.gd` and `looks.gd` (looks and their unlocks), `codex.gd`, `history.gd`, `achievements.gd`, `progress.gd` (turns play events into all of these), `quality.gd` and `quality_watch.gd` (graphics levels), `effects_clock.gd` (hit stop and shake), `strings.gd` |
+| `view/` | Thin views: `war_view.gd` (one war), `war_stage.gd` (field layout, input, screen reader buttons), `war_stage_2d.gd` (flat field, the Simple board), `war_stage_3d.gd` (3D field), `mesh_kit.gd`, `unit_figure.gd`, `stage_fx.gd` (pooled effects), `title_hero.gd`, `look_swatch.gd`, `unit_art.gd` |
 | `data/` | Balance: `war.tres` (WarDef, written by `tools/make_data.gd`) |
 | `tools/` | `make_data.gd` regenerates the balance data. Run with `godot --headless --path . -s res://tools/make_data.gd`. The tuning tables live at the top of that script. `test.sh`, `build_apk.sh` and `shot.sh` (+ `shot.gd`) run the tests, export the APK and take screenshots |
 | `tests/unit/` | GUT tests: `test_battle.gd` (11 tests), `test_war_run.gd` (13 tests) |
@@ -96,15 +97,40 @@ Keep the package name and the signing key. Android only installs an update over 
 - Git author `Nik <nikhilranjan914@gmail.com>`, Conventional Commit messages, no tool or assistant attribution anywhere.
 - Never create, read or commit keystores or passwords.
 
+## 3D field (1.2.0)
+
+- `WarStage3D` draws the field in a SubViewport with an orthographic camera tilted 50 degrees, one sun and clay materials coloured by vertex colour. Every shape is built in code by `MeshKit`; each figure is one mesh.
+- The ground is laid out so every place projects onto the same screen rect as on the flat field (world x in cells, world z in cells / sin 50). Input, drag and the screen reader buttons stay in `WarStage` and work the same on both fields. `tests/unit/test_stage_3d.gd` checks this against the camera.
+- `EffectsClock` runs hit stop and camera shake without touching `Engine.time_scale`. Reduce motion turns off shake, hit stop, idle motion and confetti.
+- Graphics: Auto, High, Balanced, Saver, Simple board. Auto starts at High; `QualityWatch` steps down one level when the 90th percentile frame stays over 20 ms for 3 s, and offers Simple board once if Saver is still over 33 ms. It never steps up.
+- The Compatibility renderer lights a sun without shadows more dimly, so `_sun_energy()` gives it more energy to keep every level looking the same.
+- `tools/perf.sh` prints draw calls and triangles for three states. Debug builds: tap the version line in Settings five times for a frame overlay.
+
+## Save keys
+
+All in `user://save.json`. A 1.1 save loads unchanged; missing keys take defaults.
+
+| Key | What |
+|---|---|
+| `run` | Saved war as seed plus action log (`practice` set for a past daily played again) |
+| `records`, `best_wins`, `daily` | Campaign records and daily results (1.1) |
+| `stats` | Counters for looks, achievements and the Records sheet |
+| `streak` | Daily streak: current, best, days, freezes, last date |
+| `goals` | Today's goals and their progress |
+| `looks_on` | Equipped looks per kind |
+| `codex` | Best star and best war per unit |
+| `history` | Last 20 finished wars with seeds |
+| `last_day` | Last date played, for days played and the welcome back line |
+| `graphics`, `graphics_auto`, `shake`, `simple_offer` | Graphics level, the level Auto settled on, shake strength, the Simple board offer |
+
 ## Open ideas
 
 - More units and a second faction for enemies.
 - Battle speed toggle and replay from seed.
-- Art pass for units (currently drawn shapes).
 - Play Store listing, screenshots, privacy policy page and data safety form (none exist yet for this app).
 
 ## Starter brief for a new project
 
 Paste this as the first message or the project instructions of a new project for this game:
 
-> You are working on **Bannerfall**, a small offline Android game in Godot 4.6.3 (GDScript, static typing, Compatibility renderer, portrait 1080x1920), package `com.redbrickdev.bannerfall`, current version 1.0.0. The code is at https://github.com/nikhil914/bannerfall. Read `docs/handoff.md` first. Rules live in `rules/` with no Node dependencies, views in `view/`, balance in `data/*.tres`, GUT tests in `tests/unit/`. Run `tools/test.sh` before every commit; it must pass with no errors or warnings. Follow the project rules in that file.
+> You are working on **Bannerfall**, a small offline Android game in Godot 4.6.3 (GDScript, static typing, Compatibility renderer, portrait 1080x1920), package `com.redbrickdev.bannerfall`, current version 1.2.0. The code is at https://github.com/nikhil914/bannerfall. Read `docs/handoff.md` first. Rules live in `rules/` with no Node dependencies, views in `view/`, balance in `data/*.tres`, GUT tests in `tests/unit/`. Run `tools/test.sh` before every commit; it must pass with no errors or warnings. Follow the project rules in that file.

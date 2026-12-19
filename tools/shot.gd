@@ -1,5 +1,7 @@
 extends Node
-## Screenshot helper. Args after --: out.png level [x,y taps...] ; level -1 = title.
+## Screenshot helper. Args after --: out.png level [x,y taps, waitN, key:NAME, seed:N, wipe ...];
+## level -1 = title. seed:N starts round 1 of a campaign with that seed, wipe clears the save
+## first. Taps are in 540x960 window coordinates at any resolution.
 
 func _ready() -> void:
 	var root: Window = get_tree().root
@@ -7,6 +9,16 @@ func _ready() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var out: String = args[0]
 	var level: int = int(args[1])
+	var tap_scale: float = float(root.size.x) / 540.0
+	for a: String in args:
+		if a == "wipe":
+			Save.data = {"version": Save.VERSION, "stars": {}, "sound": false, "haptics": true}
+			Save.flush()
+		elif a.begins_with("seed:"):
+			Save.set_value("run", {"seed": int(a.substr(5)), "daily": "", "actions": []})
+		elif a.begins_with("set:"):
+			var kv: PackedStringArray = a.substr(4).split("=")
+			Save.set_value(kv[0], JSON.parse_string(kv[1]))
 	var main: Node = load("res://main.tscn").instantiate()
 	root.add_child.call_deferred(main)
 	for i: int in 10:
@@ -17,12 +29,25 @@ func _ready() -> void:
 		await process_frame
 	for k: int in range(2, args.size()):
 		var a: String = args[k]
+		if a == "wipe" or a.begins_with("seed:") or a.begins_with("set:"):
+			continue
+		if a.begins_with("key:"):
+			var kev: InputEventKey = InputEventKey.new()
+			kev.keycode = OS.find_keycode_from_string(a.substr(4))
+			kev.pressed = true
+			root.push_input(kev)
+			var kup: InputEventKey = kev.duplicate()
+			kup.pressed = false
+			root.push_input(kup)
+			for i: int in 5:
+				await process_frame
+			continue
 		if a.begins_with("wait"):
 			for i: int in int(a.substr(4)):
 				await process_frame
 			continue
 		var p: PackedStringArray = a.split(",")
-		var pos: Vector2 = Vector2(float(p[0]), float(p[1]))
+		var pos: Vector2 = Vector2(float(p[0]), float(p[1])) * tap_scale
 		var ev: InputEventMouseButton = InputEventMouseButton.new()
 		ev.button_index = MOUSE_BUTTON_LEFT
 		ev.pressed = true

@@ -2,6 +2,8 @@
 
 Simplified auto-battler. Draft a small warband, place it on a 2 x 4 field and watch it fight. Three copies of a unit merge into a stronger one. Survive ten rounds.
 
+Current version: 1.2.0, with a 3D tabletop field (or the flat Simple board), daily goals, a forgiving daily streak and looks earned by play.
+
 Offline, no ads, no data collection. Android only, portrait. Package `com.redbrickdev.bannerfall`.
 
 ## Download
@@ -15,14 +17,16 @@ Godot 4.6.3 stable, GDScript with static typing, Compatibility renderer, GUT 9.6
 ```sh
 tools/test.sh               # GUT suite plus a 600-frame headless boot; fails on any error or warning
 tools/build_apk.sh          # unsigned release APK in build/
-tools/shot.sh out.png 1     # screenshot of level 1 under xvfb
+tools/shot.sh out.png 0     # screenshot of a war under xvfb (see the script for taps, keys and seeds)
+tools/perf.sh               # draw calls and triangles of the 3D field in three states
 godot --headless --path . -s res://tools/make_data.gd   # regenerate the balance data in data/
 ```
 
 | Folder | What |
 |---|---|
 | `rules/` | Game rules as RefCounted and Resource classes, no Nodes, tested headless |
-| `view/` | Thin Control views that draw rules state and forward input |
+| `app/` | App state without Nodes: saved runs, records, daily war, streak, goals, looks, achievements, graphics levels |
+| `view/` | Thin Control views that draw rules state and forward input; the 3D field lives in `war_stage_3d.gd` |
 | `data/` | Balance `.tres` files, written by `tools/make_data.gd` |
 | `tests/unit/` | GUT tests |
 | `kit/` | Shell: title, level grid, settings, results, save, sound, UI helpers |

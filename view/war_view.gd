@@ -5,6 +5,8 @@ extends VBoxContainer
 
 signal finished(won: bool, stars: int, text: String)
 signal title_changed(text: String)
+## Play events for stats, goals and unlocks: hire, merge, battle, banner.
+signal progress(event: String, info: Dictionary)
 
 const SPEEDS: Array[float] = [1.5, 3.0]
 const PANEL_H: float = 290.0
@@ -12,7 +14,7 @@ const PANEL_H: float = 290.0
 var record: RunRecord
 var run: WarRun
 var _hud: HudBar
-var _field: FieldCanvas
+var _field: WarStage
 var _coach: Coach
 var _panel: VBoxContainer
 var _actions: HBoxContainer
@@ -25,6 +27,8 @@ var _speed: int = 0
 var _inspect_enemy: int = -1
 var _state: String = ""
 var _fought: int = 1
+var _fought_units: int = 0
+var _fought_front: bool = false
 
 
 func setup(rec: RunRecord) -> void:
@@ -37,17 +41,7 @@ func _ready() -> void:
 	_speed = clampi(int(Save.get_value("battle_speed", 0)), 0, SPEEDS.size() - 1)
 	_hud = HudBar.new()
 	add_child(_hud)
-	_field = FieldCanvas.new()
-	_field.run = run
-	_field.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_field.move_requested.connect(_on_move)
-	_field.sell_requested.connect(_on_sell)
-	_field.selection_changed.connect(func(_s: int) -> void:
-		_inspect_enemy = -1
-		if _state == "shop":
-			_show_shop())
-	_field.enemy_tapped.connect(_on_enemy_tapped)
-	_field.drag_changed.connect(_on_drag)
+	_field = _make_stage()
 	add_child(_field)
 	_coach = Coach.new()
 	_coach.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -64,6 +58,76 @@ func _ready() -> void:
 		_show_banner()
 	else:
 		_show_shop()
+
+
+func _make_stage() -> WarStage:
+	var stage: WarStage
+	if Quality.simple_board():
+		stage = WarStage2D.new()
+	else:
+		var s3: WarStage3D = WarStage3D.new()
+		s3.quality = Quality.effective()
+		s3.style = Looks.style(Collection.equipped(Progress.stats(Save.data), Save.get_value("looks_on", {}) as Dictionary))
+		s3.simple_offered.connect(_offer_simple)
+		stage = s3
+	stage.run = run
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.move_requested.connect(_on_move)
+	stage.sell_requested.connect(_on_sell)
+	stage.selection_changed.connect(func(_s: int) -> void:
+		_inspect_enemy = -1
+		if _state == "shop":
+			_show_shop())
+	stage.enemy_tapped.connect(_on_enemy_tapped)
+	stage.drag_changed.connect(_on_drag)
+	return stage
+
+
+## Swaps the field drawer after the Graphics setting changed. The run itself is untouched.
+func rebuild_stage() -> void:
+	var at: int = _field.get_index()
+	var coach_parent: Node = _coach.get_parent()
+	coach_parent.remove_child(_coach)
+	var old: WarStage = _field
+	var battle_now: Battle = old.battle
+	var round_now: int = old.shown_round
+	remove_child(old)
+	old.queue_free()
+	_field = _make_stage()
+	_field.shown_round = round_now
+	add_child(_field)
+	move_child(_field, at)
+	_field.add_child(_coach)
+	if battle_now != null:
+		_field.start_battle(battle_now)
+	_refresh()
+
+
+## Saver is still slow on this phone: offer the flat field once.
+func _offer_simple() -> void:
+	var n: Node = get_parent()
+	while n != null and not n.has_method("show_sheet"):
+		n = n.get_parent()
+	if n == null:
+		return
+	var box: VBoxContainer = Ui.vbox(int(Ui.GAP * 1.2))
+	box.add_child(Ui.label(Strings.SIMPLE_ASK, Ui.FONT_TITLE))
+	box.add_child(Ui.label(Strings.SIMPLE_BODY, Ui.FONT_SMALL, Ui.MUTED))
+	var keep: Button = Ui.button(Strings.SIMPLE_KEEP, func() -> void:
+		Save.set_value("simple_offer", "kept")
+		n.call("close_sheet"), 0.0, "Secondary")
+	box.add_child(keep)
+	box.add_child(Ui.button(Strings.SIMPLE_YES, func() -> void:
+		Save.set_value("simple_offer", "switched")
+		Save.set_value(Quality.NAMES_KEY, Quality.Level.SIMPLE)
+		n.call("close_sheet")
+		rebuild_stage()))
+	n.call("show_sheet", box, "simple")
+	keep.grab_focus.call_deferred()
+
+
+func stage() -> WarStage:
+	return _field
 
 
 func help() -> void:
@@ -164,30 +228,38 @@ func _buy(i: int) -> void:
 		if i < _cards.size():
 			_cards[i].bonk()
 		Sfx.play("bonk")
-		Sfx.buzz(20)
+		Sfx.haptic("error")
 		return
 	var before: int = _piece_count()
+	var had: Array = run.slots.duplicate()
 	var slot: int = record.buy(i)
 	if slot < 0:
 		Sfx.play("bonk")
 		_toast(Strings.FULL)
 		return
 	Sfx.play("coin")
+	Sfx.haptic("tick")
 	_coach.done("buy")
 	_field.clear_selection()
+	progress.emit("hire", {"id": def.id})
 	if _piece_count() <= before:
-		_merged(slot)
+		_merged(slot, had)
+		progress.emit("merge", {"star": (run.slots[slot] as Piece).star})
 	else:
 		_field.land(slot)
 	save_now()
 	_show_shop()
 
 
-func _merged(slot: int) -> void:
+func _merged(slot: int, had: Array) -> void:
 	var p: Piece = run.slots[slot]
-	_field.pop(slot)
+	var sources: Array[int] = []
+	for k: int in had.size():
+		if had[k] != null and run.slots[k] != had[k] and k != slot:
+			sources.append(k)
+	_field.merge_into(slot, sources)
 	Sfx.play("merge")
-	Sfx.buzz(40)
+	Sfx.haptic("success")
 	_coach.done("merge")
 	_toast(Strings.MERGED % [p.def.title, p.star])
 
@@ -206,7 +278,7 @@ func _reroll() -> void:
 func _on_move(a: int, b: int) -> void:
 	if record.move(a, b):
 		Sfx.play("place")
-		Sfx.buzz(10)
+		Sfx.haptic("select")
 		_field.land(b)
 		if run.field_count() > 0:
 			_coach.done("place")
@@ -217,7 +289,7 @@ func _on_move(a: int, b: int) -> void:
 func _on_sell(slot: int) -> void:
 	if record.sell(slot):
 		Sfx.play("coin", 1.2)
-		Sfx.buzz(10)
+		Sfx.haptic("tick")
 		_field.clear_selection()
 		save_now()
 	_show_shop()
@@ -292,6 +364,10 @@ func _fight() -> void:
 	_field.clear_selection()
 	_inspect_enemy = -1
 	_fought = run.round
+	_fought_units = run.field_count()
+	_fought_front = true
+	for c: int in run.war.cols:
+		_fought_front = _fought_front and run.slots[c] != null
 	_field.shown_round = run.round
 	_battle = run.start_battle()
 	_result = run.start_battle().run_to_end()
@@ -352,17 +428,23 @@ func _process(delta: float) -> void:
 func _end_battle() -> void:
 	_state = "result"
 	var won: bool = _result == Battle.Result.WIN
+	var lost_units: int = 0
+	for f: Battle.Fighter in _battle.fighters:
+		if f.side == 0 and not f.alive:
+			lost_units += 1
+	progress.emit("battle", {"won": won, "round": _fought, "units": _fought_units, "lost_units": lost_units, "full_front": _fought_front})
 	_refresh()
 	title_changed.emit(Strings.ROUND_TITLE % [_fought, run.war.rounds])
 	_clear()
 	if won:
 		_field.celebrate()
 		Sfx.play("win")
-		Sfx.buzz(30)
+		Sfx.haptic("success")
 	else:
 		_hud.tear(maxi(run.lives, 0))
+		_field.banner_lost(maxi(run.lives, 0))
 		Sfx.play("tear")
-		Sfx.buzz(80)
+		Sfx.haptic("thud")
 	var box: VBoxContainer = Ui.vbox(8)
 	box.custom_minimum_size = Vector2(0, PANEL_H)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -430,8 +512,9 @@ func _choose(i: int) -> void:
 	if b == null or not record.choose_banner(i):
 		return
 	Sfx.play("horn", 1.2)
-	Sfx.buzz(30)
+	Sfx.haptic("select")
 	_coach.done("banner")
+	progress.emit("banner", {})
 	_toast(Strings.RAISED % b.title)
 	save_now()
 	_show_shop()

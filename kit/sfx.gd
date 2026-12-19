@@ -1,5 +1,6 @@
 extends Node
-## Short synthesised tones and haptic pulses. Both respect the saved settings.
+## Short synthesised tones and haptic patterns. Both respect the saved settings.
+## Each tone is a soft click layered on a body tone. Repeats vary pitch by about 3%.
 
 const MIX_RATE: int = 22050
 const VOLUME_DB: float = -10.0
@@ -26,6 +27,15 @@ const TONES: Dictionary = {
 ## The same tone never restarts sooner than this.
 const MIN_GAP_MS: int = 60
 const HAPTIC_MS: int = 25
+## Named haptic patterns: [pulse ms, amplitude 0..1, pulses, gap ms]. No pulse is over 30 ms.
+const HAPTICS: Dictionary = {
+	"tick": [12, 0.35, 1, 0],
+	"select": [15, 0.5, 1, 0],
+	"thud": [25, 0.8, 1, 0],
+	"success": [12, 0.5, 3, 70],
+	"error": [20, 0.7, 2, 90],
+}
+const MAX_PULSE_MS: int = 30
 
 var _streams: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
@@ -44,6 +54,7 @@ func _ready() -> void:
 		_players.append(p)
 
 
+## Plays a tone. pitch 1.0 gets a small random spread so repeats do not sound identical.
 func play(name: String, pitch: float = 1.0) -> void:
 	if not Save.sound_on() or not _streams.has(name):
 		return
@@ -54,13 +65,32 @@ func play(name: String, pitch: float = 1.0) -> void:
 	var p: AudioStreamPlayer = _players[_next]
 	_next = (_next + 1) % _players.size()
 	p.stream = _streams[name]
-	p.pitch_scale = pitch
+	p.pitch_scale = pitch * randf_range(0.97, 1.03) if is_equal_approx(pitch, 1.0) else pitch
 	p.play()
+
+
+## Pitch for step n of a chain: one semitone per step, capped at an octave.
+static func chain_pitch(step: int) -> float:
+	return pow(2.0, float(clampi(step, 0, 12)) / 12.0)
+
+
+## Plays a named haptic pattern: tick, select, thud, success or error.
+func haptic(name: String) -> void:
+	if not Save.haptics_on() or not HAPTICS.has(name):
+		return
+	var h: Array = HAPTICS[name]
+	var ms: int = mini(int(h[0]), MAX_PULSE_MS)
+	var amp: float = float(h[1])
+	Input.vibrate_handheld(ms, amp)
+	for k: int in range(1, int(h[2])):
+		get_tree().create_timer(float(int(h[3]) * k) / 1000.0, true, false, true).timeout.connect(func() -> void:
+			if Save.haptics_on():
+				Input.vibrate_handheld(ms, amp))
 
 
 func buzz(ms: int = HAPTIC_MS) -> void:
 	if Save.haptics_on():
-		Input.vibrate_handheld(ms)
+		Input.vibrate_handheld(mini(ms, MAX_PULSE_MS))
 
 
 func _make_tone(from_hz: float, to_hz: float, seconds: float) -> AudioStreamWAV:
@@ -74,6 +104,10 @@ func _make_tone(from_hz: float, to_hz: float, seconds: float) -> AudioStreamWAV:
 		phase += TAU * hz / MIX_RATE
 		var env: float = minf(1.0, k * 40.0) * (1.0 - k)
 		var s: float = (sin(phase) * 0.7 + signf(sin(phase)) * 0.15) * env
+		# Soft transient: a few milliseconds of noise at the start.
+		var t_ms: float = float(i) / MIX_RATE * 1000.0
+		if t_ms < 8.0:
+			s += randf_range(-1.0, 1.0) * 0.22 * (1.0 - t_ms / 8.0)
 		bytes.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32000.0))
 	var wav: AudioStreamWAV = AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
