@@ -68,6 +68,7 @@ func _make_stage() -> WarStage:
 		var s3: WarStage3D = WarStage3D.new()
 		s3.quality = Quality.effective()
 		s3.style = Looks.style(Collection.equipped(Progress.stats(Save.data), Save.get_value("looks_on", {}) as Dictionary))
+		s3.simple_offered.connect(_offer_simple)
 		stage = s3
 	stage.run = run
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -100,6 +101,29 @@ func rebuild_stage() -> void:
 	if battle_now != null:
 		_field.start_battle(battle_now)
 	_refresh()
+
+
+## Saver is still slow on this phone: offer the flat field once.
+func _offer_simple() -> void:
+	var n: Node = get_parent()
+	while n != null and not n.has_method("show_sheet"):
+		n = n.get_parent()
+	if n == null:
+		return
+	var box: VBoxContainer = Ui.vbox(int(Ui.GAP * 1.2))
+	box.add_child(Ui.label(Strings.SIMPLE_ASK, Ui.FONT_TITLE))
+	box.add_child(Ui.label(Strings.SIMPLE_BODY, Ui.FONT_SMALL, Ui.MUTED))
+	var keep: Button = Ui.button(Strings.SIMPLE_KEEP, func() -> void:
+		Save.set_value("simple_offer", "kept")
+		n.call("close_sheet"), 0.0, "Secondary")
+	box.add_child(keep)
+	box.add_child(Ui.button(Strings.SIMPLE_YES, func() -> void:
+		Save.set_value("simple_offer", "switched")
+		Save.set_value(Quality.NAMES_KEY, Quality.Level.SIMPLE)
+		n.call("close_sheet")
+		rebuild_stage()))
+	n.call("show_sheet", box, "simple")
+	keep.grab_focus.call_deferred()
 
 
 func stage() -> WarStage:

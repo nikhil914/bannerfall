@@ -6,6 +6,11 @@ extends WarStage
 ## an orthographic camera tilted by PITCH, world x in cells, world z in cells / sin(PITCH).
 ## Taps, drag and screen reader buttons therefore work exactly as on the flat field.
 
+## Auto graphics stepped down; the level is saved already.
+signal quality_lowered(level: int)
+## Saver is still too slow: the view offers Simple board once.
+signal simple_offered
+
 const PITCH_DEG: float = 50.0
 const FIG_FORWARD: float = 0.1
 const DRAG_HEIGHT: float = 0.35
@@ -46,6 +51,7 @@ var _banner_amp: float = 0.05
 ## Banners shown standing. During a battle the run already counts its result, so this only
 ## drops when the view says a banner fell.
 var _standing: int = -1
+var _watch: QualityWatch
 
 
 ## Animation state of one figure.
@@ -79,6 +85,7 @@ func _ready() -> void:
 	if style.is_empty():
 		style = Looks.style({})
 	_build_scene()
+	_watch = QualityWatch.new(quality, Quality.setting() == Quality.Level.AUTO, Save.get_value("simple_offer", "") != "")
 	resized.connect(_relayout)
 	_relayout.call_deferred()
 
@@ -167,7 +174,7 @@ func _build_scene() -> void:
 	_env.background_color = style["sky"]
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_color = (style["sky"] as Color).lerp(Color("#c8c4e0"), 0.55)
-	_env.ambient_light_energy = 0.45
+	_env.ambient_light_energy = 0.55
 	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	_env.glow_enabled = bool(p["glow"])
 	_env.glow_intensity = 0.4
@@ -183,7 +190,7 @@ func _build_scene() -> void:
 	_sun = DirectionalLight3D.new()
 	_sun.basis = Basis.looking_at(Vector3(0.5, -0.78, -0.38).normalized(), Vector3.UP)
 	_sun.light_color = Color("#fff1dc")
-	_sun.light_energy = 1.0
+	_sun.light_energy = _sun_energy(bool(p["shadows"]))
 	_sun.shadow_enabled = bool(p["shadows"])
 	_sun.shadow_opacity = 0.65
 	_sun.shadow_blur = 1.5
@@ -220,6 +227,29 @@ func _build_scene() -> void:
 		_world.add_child(bn)
 		_banners.append(bn)
 		_banner_fall.append(0.0)
+
+
+## The Compatibility renderer lights a shadowless sun more dimly, so it gets more energy to
+## keep every graphics level looking the same.
+static func _sun_energy(shadows: bool) -> float:
+	return 1.2 if shadows else 1.8
+
+
+## Applies a graphics level to the running scene.
+func apply_quality(level: int) -> void:
+	quality = level
+	var p: Dictionary = Quality.params(level)
+	_vp.msaa_3d = Viewport.MSAA_2X if bool(p["msaa"]) else Viewport.MSAA_DISABLED
+	_vp.scaling_3d_scale = float(p["scale"])
+	_sun.shadow_enabled = bool(p["shadows"])
+	_sun.light_energy = _sun_energy(bool(p["shadows"]))
+	_board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if bool(p["shadows"]) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_env.fog_enabled = bool(p["fog"])
+	_env.glow_enabled = bool(p["glow"])
+	(_mats["glow"] as StandardMaterial3D).emission_energy_multiplier = 1.6 if bool(p["glow"]) else 0.9
+	_fx.budget = float(p["particles"])
+	_idle = bool(p["idle"])
+	_banner_amp = 0.05 if _idle and not Ui.reduce_motion() else 0.0
 
 
 func _make_materials(p: Dictionary) -> void:
@@ -666,6 +696,15 @@ func is_busy() -> bool:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _figs.is_empty():
 		return
+	if _watch != null:
+		match _watch.sample(delta * 1000.0):
+			"down":
+				Save.set_value(Quality.AUTO_KEY, _watch.level)
+				apply_quality(_watch.level)
+				quality_lowered.emit(_watch.level)
+			"offer":
+				Save.set_value("simple_offer", "asked")
+				simple_offered.emit()
 	var d: float = _clock.advance(delta)
 	_time += d
 	var calm: bool = Ui.reduce_motion()

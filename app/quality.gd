@@ -11,7 +11,7 @@ const AUTO_KEY: String = "graphics_auto"
 ## shadows: real sun shadow; msaa: 2x; scale: 3D render scale; particles: share of the
 ## effect budget; idle: slow ambient motion; fog: depth fog; glow: orb glow.
 const PARAMS: Dictionary = {
-	Level.HIGH: {"shadows": true, "msaa": true, "scale": 1.0, "particles": 1.0, "idle": true, "fog": true, "glow": true},
+	Level.HIGH: {"shadows": true, "msaa": true, "scale": 1.0, "particles": 1.0, "idle": true, "fog": true, "glow": false},
 	Level.BALANCED: {"shadows": false, "msaa": true, "scale": 0.85, "particles": 0.7, "idle": true, "fog": false, "glow": false},
 	Level.SAVER: {"shadows": false, "msaa": false, "scale": 0.7, "particles": 0.4, "idle": false, "fog": false, "glow": false},
 }
