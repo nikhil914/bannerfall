@@ -15,19 +15,16 @@ func accent() -> Color:
 	return Ui.ENEMY
 
 
-func _ready() -> void:
-	super._ready()
-	if not _booted:
-		_booted = true
-		if _is_new_player() and saved_run() == null:
-			_new_campaign()
-
-
 func _is_new_player() -> bool:
 	return int(Records.from_save(Save.data)["played"]) == 0
 
 
 func show_title() -> void:
+	if not _booted:
+		_booted = true
+		if _is_new_player() and saved_run() == null:
+			_new_campaign()
+			return
 	Engine.max_fps = 30
 	super.show_title()
 

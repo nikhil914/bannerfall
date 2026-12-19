@@ -41,3 +41,15 @@ Bannerfall has one dark theme, so screenshots are taken in that theme only. The 
 | Rigged near-misses | Seeds and battles are deterministic and unchanged |
 | New currencies, energy, timers | None |
 | Notifications | None |
+
+## Result
+
+Performance counts from `tools/perf.sh` at High (xvfb with OpenGL 3 on a software driver, so only the counts mean anything, not frame times):
+
+| State | Draw calls | Triangles | Mesh nodes | Materials | Budget |
+|---|---|---|---|---|---|
+| Small board (2 units) | 21 | 14,970 | 30 | 6 | 90 draws, 60k triangles, 70 nodes, 8 materials |
+| Biggest board (12 yours, 8 enemies) | 41 | 28,766 | 30 | 6 | same |
+| Busiest moment (mid battle with confetti) | 54 | 37,127 | 30 | 6 | same |
+
+Screenshots before and after are in `docs/screens/3d/`.
