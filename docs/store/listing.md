@@ -1,6 +1,6 @@
 # Store listing text
 
-Paste these into Play Console > Grow users > Store presence > Main store listing.
+Paste these into Play Console > Grow users > Store presence > Main store listing. Numbers were checked against the code of 1.2.1: rounds, shop size, banners and units in `rules/war_def.gd` and `data/war.tres`, goals in `app/daily_goals.gd`, achievements in `app/achievements.gd`, war history in `app/history.gd`.
 
 ## App name (max 30)
 
@@ -60,7 +60,7 @@ First release on Google Play.
 
 - App or game: Game
 - Category: Strategy
-- Tags (up to 5, skip any the console doesn't list): Strategy, Auto battler, Tactics, Casual
+- Tags (up to 5): Strategy, Auto chess, Tactics, Casual. Auto chess is Play's tag for auto-battlers. The names come from a [published list of Play tags](https://www.apptweak.com/en/aso-blog/complete-list-of-available-google-play-store-tags) last updated in September 2024, because the full list shows only in the console. Skip any you can't find there.
 
 ## Contact details
 

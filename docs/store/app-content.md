@@ -38,9 +38,16 @@ The questionnaire works out the rating. A low one such as PEGI 7 or ESRB Everyon
 
 Suggested age groups: **13-15, 16-17 and 18 and over**.
 
-This one is your call. The round clay figures and bright colours could look aimed at children. The theme (war, drafting, positioning) and the store text point to teens and adults. If the form asks whether the listing could unintentionally appeal to children, "Yes" is the cautious answer.
+This one is your call, because the art could be read either way.
 
-Adding any group under 13 brings in the Families policy and its extra review.
+- Could look aimed at children: small round clay figures with big heads and simple faces, bright colours, and a toy-like tabletop. They are on every battle screenshot and on the feature graphic.
+- Points to teens and adults: the figures are soldiers, mages and assassins at war. Winning takes planning around roles, rows, reach and a gold budget. The game relies on reading, and neither the game nor the store text speaks to children.
+
+Google can reject a 13+ app when its listing looks made for children, and names "youthful animation" and "young characters in graphic assets" as examples ([source](https://support.google.com/googleplay/android-developer/answer/9867159)). If that happens, first swap the feature graphic for one without the figures.
+
+If the form asks whether the listing could unintentionally appeal to children, "Yes" is the cautious answer.
+
+Adding any group under 13 brings in the Families policy. The game has no ads, tracking or data collection, but the extra review isn't worth taking on for a first release.
 
 ## Data safety
 
@@ -53,12 +60,24 @@ Basis:
 - The daily war and goals read the phone's date on the device and send nothing.
 - Settings > Privacy policy opens the page in the phone's browser. The game passes no data along.
 
-The form must be filled in even though nothing is collected.
+The form must be filled in even though nothing is collected, and closed testing already needs it ([source](https://support.google.com/googleplay/android-developer/answer/10787469)). Data that stays on the device does not count as collected.
 
-## Other declarations
+## Advertising ID
 
-- Advertising ID: **No**
-- Government app: **No**
-- Financial features: **None of the listed features**
-- Health: **No health features**
-- News: **No**
+**No.** There is no ad or analytics SDK, and the build has no `AD_ID` permission.
+
+## Government apps
+
+**No.** An independent game.
+
+## Financial features
+
+**None of the listed features.** Gold is a score inside one war with no cash value.
+
+## Health
+
+**No health features.**
+
+## News
+
+**No**, this is not a news app.

@@ -105,6 +105,29 @@ if ! jarsigner -verify "$out" > /dev/null; then
   exit 1
 fi
 keytool -printcert -jarfile "$out" | sed -n '1,3p'
+
+# The bundle must ask for no permission that would change the store answers, and its
+# 64-bit libraries must be aligned for 16 KB memory pages.
+work=$(mktemp -d)
+unzip -q "$out" base/manifest/AndroidManifest.xml 'base/lib/arm64-v8a/*' -d "$work"
+names=$(grep -aoE '[A-Za-z0-9_.]+\.permission\.[A-Z_]+' "$work/base/manifest/AndroidManifest.xml" | sort -u)
+echo "Permission names in the manifest:" $names
+if grep -qE '\.(INTERNET|AD_ID|ACCESS_[A-Z_]+)$' <<< "$names"; then
+  echo "Unexpected permission, update docs/store/app-content.md first" >&2
+  exit 1
+fi
+if ! grep -aq 'com\.redbrickdev\.bannerfall' "$work/base/manifest/AndroidManifest.xml"; then
+  echo "Wrong package name in the bundle" >&2
+  exit 1
+fi
+for lib in "$work"/base/lib/arm64-v8a/*.so; do
+  if readelf -lW "$lib" | awk '$1 == "LOAD" { print $NF }' | grep -qvE '^0x(4000|10000)$'; then
+    echo "$(basename "$lib") is not aligned to 16 KB" >&2
+    exit 1
+  fi
+done
+rm -rf "$work"
+echo "Package, permissions and 16 KB alignment are fine."
 if [ "$mode" = check ]; then
   echo "Export check passed, bundle and throwaway key deleted."
 else
