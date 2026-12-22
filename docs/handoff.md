@@ -9,7 +9,7 @@ Everything needed to pick up Bannerfall as its own project, without reading the 
 | Game | Bannerfall |
 | Type | Standalone Android app, portrait |
 | Package | `com.redbrickdev.bannerfall` |
-| Version | 1.2.0 (version code 3) |
+| Version | 1.2.1 (version code 10201) |
 | Engine | Godot 4.6.3 stable, GDScript, Compatibility renderer |
 | Tests | GUT 9.6.1, kept in `addons/gut` |
 | Code | [nikhil914/bannerfall](https://github.com/nikhil914/bannerfall), split out of [`apps/bannerfall/`](https://github.com/nikhil914/rolling-towers/tree/main/apps/bannerfall) in [nikhil914/rolling-towers](https://github.com/nikhil914/rolling-towers) with its history |
@@ -44,7 +44,7 @@ All paths are relative to the repository root.
 | Path | What |
 |---|---|
 | `project.godot` | Project settings: 1080x1920 portrait, `canvas_items` stretch, `expand` aspect, autoloads `Save` and `Sfx` |
-| `export_presets.cfg` | One Android preset. Package `com.redbrickdev.bannerfall`, arm64-v8a and armeabi-v7a, no Gradle build, app data backup off. Exports exclude `tests/*`, `tools/*`, `addons/*` |
+| `export_presets.cfg` | Two presets: Android (APK, no Gradle build) and Android Play (app bundle, Gradle build, target SDK 36). Package `com.redbrickdev.bannerfall`, arm64-v8a and armeabi-v7a, app data backup off. Exports exclude `tests/*`, `tools/*`, `addons/*` |
 | `main.tscn`, `main.gd` | Entry scene. `main.gd` extends `Shell` (`kit/shell.gd`) and plugs in the title, levels and game view |
 | `rules/` | Game rules, no Node dependencies: `banner_def.gd` (BannerDef), `battle.gd` (Battle), `piece.gd` (Piece), `unit_def.gd` (UnitDef), `war_def.gd` (WarDef), `war_run.gd` (WarRun) |
 | `app/` | App state with no Nodes: `run_record.gd` (saved run log), `records.gd`, `daily.gd`, `streak.gd`, `daily_goals.gd`, `collection.gd` and `looks.gd` (looks and their unlocks), `codex.gd`, `history.gd`, `achievements.gd`, `progress.gd` (turns play events into all of these), `quality.gd` and `quality_watch.gd` (graphics levels), `effects_clock.gd` (hit stop and shake), `strings.gd` |
@@ -78,12 +78,14 @@ tools/shot.sh out.png 1      # screenshot of level 1 under xvfb; taps are window
 
 Release (signed APK on GitHub):
 
-1. Bump `config/version` in `project.godot` and `version/code` in `export_presets.cfg`.
+1. Bump `config/version` in `project.godot` and `version/code` in both presets of `export_presets.cfg` (1.2.1 is 10201; a test checks it).
 2. Add notes at `docs/release-notes/vX.Y.Z.md`.
-3. Publish a GitHub release with tag `vX.Y.Z`, or run the **Release** workflow by hand with that tag ([Actions](https://github.com/nikhil914/bannerfall/actions/workflows/release.yml)). `build: release` signs with the repository secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`; `build: debug` makes `com.redbrickdev.bannerfall.debug` that installs next to the release app.
+3. Publish a GitHub release with tag `vX.Y.Z`, or run the **Release** workflow by hand with that tag ([Actions](https://github.com/nikhil914/bannerfall/actions/workflows/release.yml)). `build: release` signs with the repository secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`; `build: debug` makes `com.redbrickdev.bannerfall.debug` that installs next to the release app; `build: check` tests the Play bundle export and publishes nothing. A `release` build also attaches the signed `.aab`.
 4. Without the four secrets in this repository, a `release` build falls back to a debug APK.
 
 Keep the package name and the signing key. Android only installs an update over an app signed with the same key, and Play never allows a package name change.
+
+Google Play: listing text, declarations, graphics and the step-by-step checklist are in [docs/store/](store/README.md).
 
 ## Project rules carried over
 
@@ -127,10 +129,9 @@ All in `user://save.json`. A 1.1 save loads unchanged; missing keys take default
 
 - More units and a second faction for enemies.
 - Battle speed toggle and replay from seed.
-- Play Store listing, screenshots, privacy policy page and data safety form (none exist yet for this app).
 
 ## Starter brief for a new project
 
 Paste this as the first message or the project instructions of a new project for this game:
 
-> You are working on **Bannerfall**, a small offline Android game in Godot 4.6.3 (GDScript, static typing, Compatibility renderer, portrait 1080x1920), package `com.redbrickdev.bannerfall`, current version 1.2.0. The code is at https://github.com/nikhil914/bannerfall. Read `docs/handoff.md` first. Rules live in `rules/` with no Node dependencies, views in `view/`, balance in `data/*.tres`, GUT tests in `tests/unit/`. Run `tools/test.sh` before every commit; it must pass with no errors or warnings. Follow the project rules in that file.
+> You are working on **Bannerfall**, a small offline Android game in Godot 4.6.3 (GDScript, static typing, Compatibility renderer, portrait 1080x1920), package `com.redbrickdev.bannerfall`, current version 1.2.1. The code is at https://github.com/nikhil914/bannerfall. Read `docs/handoff.md` first. Rules live in `rules/` with no Node dependencies, views in `view/`, balance in `data/*.tres`, GUT tests in `tests/unit/`. Run `tools/test.sh` before every commit; it must pass with no errors or warnings. Follow the project rules in that file.

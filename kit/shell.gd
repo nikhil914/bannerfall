@@ -104,7 +104,14 @@ func show_title() -> void:
 	set_screen("title")
 	var box: VBoxContainer = Ui.vbox(Ui.GAP)
 	build_title(box)
-	_root.add_child(box)
+	# Scrolls when the screen is short or the text is large.
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+	_root.add_child(scroll)
 
 
 func show_help() -> void:
@@ -140,6 +147,8 @@ func show_settings() -> void:
 	list.add_child(_setting_row(Strings.TIPS, func() -> String: return Strings.TIPS_AGAIN, func() -> void:
 		Save.set_value("tips", [])
 		toast(Strings.TIPS_RESET)))
+	list.add_child(_setting_row(Strings.PRIVACY, func() -> String: return Strings.PRIVACY_OPEN, func() -> void:
+		OS.shell_open(Strings.PRIVACY_URL)))
 	list.add_child(_setting_row(Strings.RESET_RECORDS, func() -> String: return "", _ask_reset))
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
