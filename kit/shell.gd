@@ -140,6 +140,8 @@ func show_settings() -> void:
 	list.add_child(_setting_row(Strings.TIPS, func() -> String: return Strings.TIPS_AGAIN, func() -> void:
 		Save.set_value("tips", [])
 		toast(Strings.TIPS_RESET)))
+	list.add_child(_setting_row(Strings.PRIVACY, func() -> String: return Strings.PRIVACY_OPEN, func() -> void:
+		OS.shell_open(Strings.PRIVACY_URL)))
 	list.add_child(_setting_row(Strings.RESET_RECORDS, func() -> String: return "", _ask_reset))
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
