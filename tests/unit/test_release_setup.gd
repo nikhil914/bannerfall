@@ -33,6 +33,7 @@ func test_presets_ask_only_for_vibration() -> void:
 func test_settings_links_to_the_privacy_policy() -> void:
 	var main: Node = load("res://main.tscn").instantiate()
 	add_child_autofree(main)
+	await wait_process_frames(2)
 	main.call("show_settings")
 	await wait_process_frames(2)
 	var found: bool = false
@@ -40,3 +41,21 @@ func test_settings_links_to_the_privacy_policy() -> void:
 		found = found or (b as Button).accessibility_name.begins_with(Strings.PRIVACY)
 	assert_true(found)
 	assert_true(Strings.PRIVACY_URL.begins_with("https://"))
+
+
+func test_home_scrolls_on_short_screens() -> void:
+	var main: Node = load("res://main.tscn").instantiate()
+	add_child_autofree(main)
+	await wait_process_frames(2)
+	main.set("_booted", true)
+	main.call("show_title")
+	await wait_process_frames(2)
+	var title: Label = null
+	for l: Node in main.find_children("*", "Label", true, false):
+		if (l as Label).text == "Bannerfall":
+			title = l
+	assert_not_null(title)
+	var n: Node = title
+	while n != null and not (n is ScrollContainer):
+		n = n.get_parent()
+	assert_not_null(n)

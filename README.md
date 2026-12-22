@@ -2,7 +2,7 @@
 
 Simplified auto-battler. Draft a small warband, place it on a 2 x 4 field and watch it fight. Three copies of a unit merge into a stronger one. Survive ten rounds.
 
-Current version: 1.2.0, with a 3D tabletop field (or the flat Simple board), daily goals, a forgiving daily streak and looks earned by play.
+Current version: 1.2.1, with a 3D tabletop field (or the flat Simple board), daily goals, a forgiving daily streak and looks earned by play.
 
 Offline, no ads, no data collection. Android only, portrait. Package `com.redbrickdev.bannerfall`.
 
@@ -17,6 +17,7 @@ Godot 4.6.3 stable, GDScript with static typing, Compatibility renderer, GUT 9.6
 ```sh
 tools/test.sh               # GUT suite plus a 600-frame headless boot; fails on any error or warning
 tools/build_apk.sh          # unsigned release APK in build/
+tools/build_release.sh      # signed Play bundle in build/ (needs JDK 17, the Android SDK and the upload key)
 tools/shot.sh out.png 0     # screenshot of a war under xvfb (see the script for taps, keys and seeds)
 tools/perf.sh               # draw calls and triangles of the 3D field in three states
 godot --headless --path . -s res://tools/make_data.gd   # regenerate the balance data in data/
@@ -36,11 +37,13 @@ godot --headless --path . -s res://tools/make_data.gd   # regenerate the balance
 
 ## Release
 
-1. Bump `config/version` in `project.godot` and `version/code` in `export_presets.cfg`.
+1. Bump `config/version` in `project.godot` and `version/code` in both presets of `export_presets.cfg`.
 2. Add `docs/release-notes/vX.Y.Z.md`.
 3. Publish a GitHub release tagged `vX.Y.Z`, or run the **Release** workflow by hand with that tag.
 
 The workflow signs with the repository secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`. Use the same key as the 1.0.0 release so installed copies update. Without the secrets it builds a debug APK instead.
+
+For Google Play, follow [docs/store/README.md](docs/store/README.md). Privacy policy: https://nikhil914.github.io/bannerfall/privacy/
 
 The full handoff report, with the rules as built and the project rules, is in [docs/handoff.md](docs/handoff.md).
 

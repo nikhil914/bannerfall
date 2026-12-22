@@ -84,7 +84,7 @@ func build_title(box: VBoxContainer) -> void:
 	box.add_child(Ui.spacer())
 	var hero: Control = Crest.new() if Quality.simple_board() else TitleHero.new()
 	if veteran:
-		hero.custom_minimum_size = Vector2(240, 240)
+		hero.custom_minimum_size = Vector2(190, 190)
 	hero.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(hero)
 	box.add_child(Ui.label(app_title(), Ui.FONT_HUGE, Ui.TEXT))
