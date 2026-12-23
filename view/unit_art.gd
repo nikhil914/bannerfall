@@ -21,6 +21,13 @@ static func draw(ci: CanvasItem, c: Vector2, r: float, def: UnitDef, star: int, 
 	stars(ci, c + Vector2(0, r * 1.25), r * 0.22, star, alpha)
 
 
+## Small round role sign for a corner of a unit picture.
+static func badge(ci: CanvasItem, c: Vector2, r: float, def: UnitDef, alpha: float = 1.0) -> void:
+	ci.draw_circle(c, r + 3.0, Color(INK, alpha), true, -1.0, true)
+	ci.draw_circle(c, r, Color(def.colour, alpha), true, -1.0, true)
+	emblem(ci, def.role, c, r * 0.62, Color(ink_on(def.colour), alpha))
+
+
 ## Dark or light ink, whichever stands out more on the colour.
 static func ink_on(c: Color) -> Color:
 	return INK if Ui.contrast(INK, c) >= Ui.contrast(Color.WHITE, c) else Color.WHITE

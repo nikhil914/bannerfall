@@ -1,6 +1,6 @@
 class_name UnitCard
 extends Button
-## A shop card: unit token, name, role and price. Dots count the copies you own, and a gold
+## A shop card: unit bust with its role badge, name, role and price. Dots count the copies you own, and a gold
 ## frame marks a card that would merge three. Short of gold, it dims and says how much is needed.
 
 const HEIGHT: float = 306.0
@@ -25,6 +25,7 @@ func setup(unit: UnitDef, have_gold: int, copies: int = 0) -> void:
 		_face = Control.new()
 		_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_face.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_face.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		_face.draw.connect(_draw_face)
 		add_child(_face)
 	var short: bool = gold < def.cost
@@ -75,8 +76,11 @@ func _draw_face() -> void:
 	var text_h: float = name_size * 1.1 + role_size * 1.15 + psize * 0.8 + 50.0
 	var tile: Rect2 = Rect2(12.0, 12.0, w - 24.0, clampf(_face.size.y - text_h, 90.0, 140.0))
 	draw_tile(_face, tile, Color(def.colour.lerp(Ui.PANEL, 0.62), alpha))
-	var r: float = minf(tile.size.x * 0.24, tile.size.y * 0.38)
-	UnitArt.draw(_face, Vector2(w * 0.5, tile.position.y + r * 1.24), r, def, 0, false, alpha)
+	if UnitPicture.draw_bust(_face, tile, def, alpha):
+		UnitArt.badge(_face, tile.position + Vector2(26.0, 26.0), 20.0, def, alpha)
+	else:
+		var r: float = minf(tile.size.x * 0.24, tile.size.y * 0.38)
+		UnitArt.draw(_face, Vector2(w * 0.5, tile.position.y + r * 1.24), r, def, 0, false, alpha)
 	for k: int in 3 if owned > 0 else 0:
 		var c: Vector2 = Vector2(tile.end.x - 20.0, tile.position.y + 24.0 + k * 26.0)
 		_face.draw_circle(c, 9.0, Color(Ui.GOLD if k < owned else Ui.BG, 1.0 if k < owned else 0.6), true, -1.0, true)

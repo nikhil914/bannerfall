@@ -1,7 +1,8 @@
 class_name WarStage3D
 extends WarStage
 ## The field as a tabletop diorama: a grass plateau with a dirt line between the two sides,
-## a wooden bench ledge in front, clay figures on team bases and cloth banners.
+## a wooden bench ledge in front, clay units on team plinths and cloth banners. A unit is a
+## picture that faces the camera on a real 3D plinth, or a MeshKit figure when it has none.
 ## The ground is laid out so every place projects onto the same screen rect as WarStage2D:
 ## an orthographic camera tilted by PITCH, world x in cells, world z in cells / sin(PITCH).
 ## Taps, drag and screen reader buttons therefore work exactly as on the flat field.
@@ -14,7 +15,14 @@ signal simple_offered
 const PITCH_DEG: float = 50.0
 const FIG_FORWARD: float = 0.1
 const DRAG_HEIGHT: float = 0.35
+const PLINTH_TOP: float = 0.09
+## Pictures stand a little in front of the plinth's middle, which looks centred from above.
+const PICTURE_FORWARD: float = 0.1
+## Top of the health bar above a picture's foot point, in cells: over the hat, below the stars
+## of the row behind.
+const BAR_RISE: float = 0.79
 const ENEMY_BASE: int = 12
+const MERGE_SLIDE: float = 0.22
 const MAX_NUMBERS: int = 8
 
 var style: Dictionary = {}
@@ -30,10 +38,15 @@ var _board: MeshInstance3D
 var _figs: Array[Fig] = []
 var _shadows: MultiMeshInstance3D
 var _marks: MultiMeshInstance3D
+## One batch of plinths per side and star: yours at star - 1, enemies three further on.
+var _plinths: Array[MultiMeshInstance3D] = []
+## Picture materials by unit id; null for a unit without a picture.
+var _pictures: Dictionary = {}
 var _banners: Array[Node3D] = []
 var _banner_fall: Array[float] = []
 var _overlay: Control
 var _mats: Dictionary = {}
+var _quad: QuadMesh = UnitPicture.quad()
 var _layout_key: String = ""
 var _time: float = 0.0
 var _hop: float = 0.0
@@ -64,7 +77,10 @@ var _watch: QualityWatch
 ## Animation state of one figure.
 class Fig:
 	extends RefCounted
+	## The figure, or a quad with the unit's picture.
 	var node: MeshInstance3D
+	var picture: bool = false
+	var star: int = 1
 	var key: String = ""
 	var home: Vector3 = Vector3.ZERO
 	var yaw: float = 0.0
@@ -83,8 +99,13 @@ class Fig:
 	var shown_glow: Color = Color(0, 0, 0, 0)
 	var fall: float = 0.0
 	var dead: bool = false
+	## Slides into a merge at gather_to, 1 down to 0, while the place is already empty.
 	var gather: float = 0.0
 	var gather_to: Vector3 = Vector3.ZERO
+	## Moves over from another place in an arc.
+	var hop: float = 0.0
+	var hop_from: Vector3 = Vector3.ZERO
+	var solid: float = 1.0
 	var height: float = 0.6
 	var pop_delay: float = 0.0
 	var dust: bool = false
@@ -202,10 +223,18 @@ func _build_scene() -> void:
 	_board = MeshInstance3D.new()
 	_board.cast_shadow = _caster(bool(p["shadows"]))
 	_world.add_child(_board)
-	_shadows = _multi(MeshKit.blob_shadow_quad(), 24, _mats["shadow"])
+	# Under each plinth and again under the feet.
+	_shadows = _multi(MeshKit.blob_shadow_quad(), 44, _mats["shadow"])
 	var fb: MeshKit.Builder = MeshKit.Builder.new()
 	MeshKit.frame(fb, Transform3D.IDENTITY, 0.46, 0.07, Color.WHITE)
 	_marks = _multi(fb.commit(), 24, _mats["fx"])
+	# Ground marks go under the pictures, whatever their distance.
+	_shadows.sorting_offset = -20.0
+	_marks.sorting_offset = -10.0
+	for i: int in 6:
+		var pl: MultiMeshInstance3D = _multi(UnitFigure.plinth(i % 3 + 1, i >= 3, style), 12, _mats["clay"])
+		pl.cast_shadow = _caster(bool(p["shadows"]))
+		_plinths.append(pl)
 	for i: int in ENEMY_BASE + run.field_size():
 		var f: Fig = Fig.new()
 		f.node = MeshInstance3D.new()
@@ -238,7 +267,9 @@ func apply_quality(level: int) -> void:
 	ClayKit.set_shadows(_sun, shadows)
 	_board.cast_shadow = _caster(shadows)
 	for f: Fig in _figs:
-		f.node.cast_shadow = _caster(shadows)
+		f.node.cast_shadow = _caster(shadows and not f.picture)
+	for pl: MultiMeshInstance3D in _plinths:
+		pl.cast_shadow = _caster(shadows)
 	(_mats["clay"] as ShaderMaterial).set_shader_parameter("rim_strength", float(p["rim"]))
 	_fx.budget = float(p["particles"])
 	_idle = float(p["idle"])
@@ -470,12 +501,38 @@ func _set_fig(index: int, def: UnitDef, star: int, enemy: bool, home: Vector3) -
 	var key: String = "%s:%d" % [def.id, star]
 	if key != f.key:
 		f.key = key
-		f.node.mesh = UnitFigure.mesh(def, star, enemy, style)
-		f.node.set_surface_override_material(0, _mats["clay"])
-		f.height = UnitFigure.height(star)
+		f.star = star
+		var pic: ShaderMaterial = _picture(def)
+		f.picture = pic != null
+		if f.picture:
+			f.node.mesh = _quad
+			f.node.material_override = pic
+			f.height = _picture_height(star)
+		else:
+			f.node.mesh = UnitFigure.mesh(def, star, enemy, style)
+			f.node.material_override = _mats["clay"]
+			f.height = UnitFigure.height(star)
+		f.node.cast_shadow = _caster(bool(Quality.params(quality)["shadows"]) and not f.picture)
 		f.dead = false
 		f.fall = 0.0
 	f.shown = true
+	f.gather = 0.0
+
+
+func _picture(def: UnitDef) -> ShaderMaterial:
+	if not _pictures.has(def.id):
+		var tex: Texture2D = UnitPicture.texture(def)
+		_pictures[def.id] = UnitPicture.material(tex, int(style.get("paint", 0))) if tex != null else null
+	return _pictures[def.id]
+
+
+func _picture_side(star: int) -> float:
+	return _look.picture_size * (1.0 + _look.picture_star * float(star - 1))
+
+
+## World height whose top lands on the top of the picture on screen.
+func _picture_height(star: int) -> float:
+	return PLINTH_TOP + (UnitPicture.FEET - UnitPicture.TOP) * _picture_side(star) / cos_p()
 
 
 func _changed() -> void:
@@ -504,7 +561,19 @@ func _drop_back(slot: int, from: Vector2) -> void:
 func land(slot: int) -> void:
 	super.land(slot)
 	var f: Fig = _figs[slot]
+	if _moved_from >= 0 and _moved_from != slot and not Ui.reduce_motion():
+		_hop_over(f, _figs[_moved_from].home)
+		# The unit that stood here swaps over.
+		if run.slots[_moved_from] != null:
+			_hop_over(_figs[_moved_from], f.home)
+		return
 	f.drop = 1.0
+	f.dust = true
+
+
+func _hop_over(f: Fig, from: Vector3) -> void:
+	f.hop = 1.0
+	f.hop_from = from
 	f.dust = true
 
 
@@ -514,8 +583,11 @@ func merge_into(slot: int, sources: Array[int]) -> void:
 	var calm: bool = Ui.reduce_motion()
 	for k: int in sources:
 		if not calm:
-			_fx.stream(_figs[k].home, f.home, Ui.GOLD, 6, 0.22)
-	f.pop_delay = 0.0 if calm else 0.22
+			_fx.stream(_figs[k].home, f.home, Ui.GOLD, 6, MERGE_SLIDE)
+			if _figs[k].picture:
+				_figs[k].gather = 1.0
+				_figs[k].gather_to = f.home
+	f.pop_delay = 0.0 if calm else MERGE_SLIDE
 	f.pop = 1.0
 	f.glow = 1.0
 	f.glow_col = Ui.GOLD
@@ -650,7 +722,9 @@ func _number(fb: Fig, amount: int, heal: bool) -> void:
 		if float(n["t"]) < float(slot["t"]):
 			slot = n
 	slot["t"] = 1.0
-	slot["at"] = fb.home + Vector3(randf_range(-0.22, 0.22), fb.height + randf_range(0.25, 0.4), 0)
+	# Over a picture's own chest; any higher and it would seem to hit the row behind.
+	var rise: float = fb.height * 0.32 if fb.picture else fb.height + 0.25
+	slot["at"] = fb.home + Vector3(randf_range(-0.22, 0.22), rise + randf_range(0.0, 0.15), 0)
 	slot["text"] = ("+%d" % amount) if heal else str(amount)
 	slot["heal"] = heal
 
@@ -662,7 +736,7 @@ func _fig_of(f: Battle.Fighter) -> Fig:
 
 func is_busy() -> bool:
 	for f: Fig in _figs:
-		if f.drop > 0.0 or f.pop > 0.0 or f.back > 0.0:
+		if f.drop > 0.0 or f.pop > 0.0 or f.back > 0.0 or f.hop > 0.0 or f.gather > 0.0:
 			return true
 	return _hop > 0.0 or _fx.busy()
 
@@ -698,16 +772,23 @@ func _process(delta: float) -> void:
 				fg.fall = 0.0
 	var shadow_mm: MultiMesh = _shadows.multimesh
 	var ns: int = 0
+	for pl: MultiMeshInstance3D in _plinths:
+		pl.multimesh.visible_instance_count = 0
 	for i: int in _figs.size():
 		var f: Fig = _figs[i]
 		_tick_fig(f, d)
 		var visible_now: bool = f.shown and not (f.dead and f.fall <= 0.0 and not f.pending)
-		f.node.visible = visible_now
+		f.node.visible = visible_now or f.gather > 0.0
 		if not visible_now:
+			if f.gather > 0.0:
+				_show_gather(f)
 			continue
 		var pos: Vector3 = f.home
 		var sc: Vector3 = Vector3.ONE
 		var basis: Basis = Basis()
+		# Turn of a picture in its own plane, and how solid it is.
+		var tilt: float = 0.0
+		var solid: float = 1.0
 		if i == _drag_slot:
 			pos = to_world(_drag_pos - Vector2(0, LIFT), DRAG_HEIGHT)
 			sc = Vector3(1.08, 1.08, 1.08)
@@ -716,6 +797,11 @@ func _process(delta: float) -> void:
 			sc = Vector3(1.04, 0.94, 1.04)
 		if f.back > 0.0:
 			pos = f.home.lerp(f.back_from, f.back * f.back)
+		if f.hop > 0.0:
+			var t: float = 1.0 - f.hop
+			pos = f.hop_from.lerp(f.home, smoothstep(0.0, 1.0, t))
+			pos.y += 4.0 * t * (1.0 - t) * _look.hop_height
+			tilt = -signf(f.home.x - f.hop_from.x) * 0.14 * sin(t * PI)
 		if f.drop > 0.0:
 			var t: float = 1.0 - f.drop
 			pos.y += (1.0 - _ease_out_bounce(t)) * 0.6 if not calm else 0.0
@@ -725,9 +811,11 @@ func _process(delta: float) -> void:
 			var k: float = f.flash * _look.hit_squash
 			sc = Vector3(1.0 + k, 1.0 - k, 1.0 + k)
 		if f.lunge > 0.0:
-			var k: float = sin(f.lunge * PI)
-			pos += f.dir * 0.2 * k
+			var push: float = lunge_curve(1.0 - f.lunge)
+			var k: float = maxf(push, 0.0)
+			pos += f.dir * (_look.lunge_reach * k + _look.lunge_windup * minf(push, 0.0))
 			pos.y += 0.05 * k
+			tilt = -f.dir.x * _look.lunge_tilt * push
 			sc = Vector3(1.0 - 0.06 * k, 1.0 + 0.1 * k, 1.0 - 0.06 * k)
 		if _hop > 0.0 and i < ENEMY_BASE and not f.dead and battle != null:
 			var h: float = absf(sin(_hop * PI * 2.0))
@@ -737,14 +825,23 @@ func _process(delta: float) -> void:
 			sc.y *= 1.0 + _look.idle_amount * _idle * sin(_time * 2.2 + float(i) * 1.7)
 		if f.dead:
 			var k: float = 1.0 - f.fall
-			if not calm:
+			if f.picture:
+				# A flat picture tips over sideways; tipped back it would look paper-thin.
+				tilt = (0.0 if calm else k * _look.fall_tilt) * (1.0 if i % 2 == 0 else -1.0)
+				solid = 1.0 - smoothstep(0.35, 1.0, k)
+			elif not calm:
 				basis = Basis(Vector3.RIGHT if i >= ENEMY_BASE else Vector3.LEFT, k * PI * 0.45)
 				pos.y -= k * 0.05
-			# Shrinks away at the end of the fall; the renderer can't fade single figures.
+			# A figure can't fade in this renderer, so it shrinks away at the end of the fall.
 			sc *= maxf(1.0 - smoothstep(0.55, 1.0, k), 0.01)
 		if i == selected and battle == null:
 			pos.y += 0.06
-		f.node.transform = Transform3D(basis.scaled(sc), pos)
+		if f.picture:
+			f.node.transform = _picture_at(f, pos, sc, tilt)
+			_set_solid(f, solid)
+			_add_plinth(f, i >= ENEMY_BASE, pos, f.fall if f.dead else 1.0)
+		else:
+			f.node.transform = Transform3D(basis.scaled(sc), pos)
 		_show_glow(f)
 		if ns < shadow_mm.instance_count:
 			var lift: float = maxf(pos.y, 0.0)
@@ -752,6 +849,12 @@ func _process(delta: float) -> void:
 			var ground: Vector3 = Vector3(pos.x, 0.004, pos.z)
 			shadow_mm.set_instance_transform(ns, Transform3D(Basis().scaled(Vector3(s, 1, s * 0.9)), ground))
 			shadow_mm.set_instance_color(ns, Color(1, 1, 1, (1.0 - clampf(lift, 0.0, 0.6)) * (f.fall if f.dead else 1.0)))
+			ns += 1
+		if f.picture and ns < shadow_mm.instance_count:
+			var fs: float = _look.picture_shadow * _picture_side(f.star)
+			var under: Vector3 = Vector3(pos.x, pos.y + PLINTH_TOP + 0.004, pos.z + PICTURE_FORWARD)
+			shadow_mm.set_instance_transform(ns, Transform3D(Basis().scaled(Vector3(fs, 1, fs * 0.7)), under))
+			shadow_mm.set_instance_color(ns, Color(1, 1, 1, 0.8 * solid))
 			ns += 1
 	shadow_mm.visible_instance_count = ns
 	_hop = maxf(0.0, _hop - d / 0.8)
@@ -772,6 +875,46 @@ func _process(delta: float) -> void:
 	_overlay.queue_redraw()
 
 
+## Upright towards the camera with the feet on the plinth, moved closer so nothing cuts them off.
+func _picture_at(f: Fig, pos: Vector3, sc: Vector3, tilt: float) -> Transform3D:
+	var look: Basis = _camera.basis.orthonormalized()
+	var side: float = _picture_side(f.star)
+	var at: Vector3 = pos + Vector3(0, PLINTH_TOP, PICTURE_FORWARD) + look.z * _look.picture_push
+	return Transform3D(look * Basis(Vector3.BACK, tilt) * Basis.from_scale(sc * side), at)
+
+
+func _add_plinth(f: Fig, enemy: bool, pos: Vector3, amount: float) -> void:
+	var mm: MultiMesh = _plinths[clampi(f.star, 1, 3) - 1 + (3 if enemy else 0)].multimesh
+	var n: int = mm.visible_instance_count
+	if n >= mm.instance_count or amount <= 0.0:
+		return
+	mm.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3.ONE * amount), pos))
+	mm.set_instance_color(n, Color.WHITE)
+	mm.visible_instance_count = n + 1
+
+
+## A merged unit slides into the one that stays.
+func _show_gather(f: Fig) -> void:
+	var t: float = 1.0 - f.gather
+	var pos: Vector3 = f.home.lerp(f.gather_to, t * t)
+	pos.y += 0.12 * sin(t * PI)
+	f.node.transform = _picture_at(f, pos, Vector3.ONE * (1.0 - 0.35 * t), 0.0)
+	_set_solid(f, 1.0 - 0.5 * t * t)
+
+
+func _set_solid(f: Fig, solid: float) -> void:
+	if solid != f.solid:
+		f.solid = solid
+		f.node.set_instance_shader_parameter("solid", solid)
+
+
+## Strike over t from 0 to 1: leans back a little below 0, then darts to 1 and returns.
+static func lunge_curve(t: float) -> float:
+	if t < 0.3:
+		return -sin(t / 0.3 * PI)
+	return sin((t - 0.3) / 0.7 * PI)
+
+
 func _tick_fig(f: Fig, delta: float) -> void:
 	var was_dropping: bool = f.drop > 0.0
 	f.drop = maxf(0.0, f.drop - delta / 0.32)
@@ -779,6 +922,13 @@ func _tick_fig(f: Fig, delta: float) -> void:
 		f.dust = false
 		if not Ui.reduce_motion():
 			_fx.burst(f.home + Vector3(0, 0.03, 0), Color("#d8ccb4"), 6, 0.6, 0.2, 0.35, 0.035, 0.2)
+	var was_hopping: bool = f.hop > 0.0
+	f.hop = maxf(0.0, f.hop - delta / _look.hop_time)
+	f.gather = maxf(0.0, f.gather - delta / MERGE_SLIDE)
+	if was_hopping and f.hop <= 0.0:
+		f.drop = 0.0
+		f.dust = false
+		_fx.burst(f.home + Vector3(0, 0.03, 0), Color("#d8ccb4"), 6, 0.6, 0.2, 0.35, 0.035, 0.2)
 	if f.pop_delay > 0.0:
 		f.pop_delay -= delta
 		if f.pop_delay <= 0.0 and not Ui.reduce_motion():
@@ -788,7 +938,7 @@ func _tick_fig(f: Fig, delta: float) -> void:
 		f.pop = maxf(0.0, f.pop - delta / _look.merge_time)
 		f.glow = maxf(0.0, f.glow - delta / _look.rally_time)
 	f.back = maxf(0.0, f.back - delta / Ui.BASE)
-	f.lunge = maxf(0.0, f.lunge - delta / (Ui.FAST * 1.5))
+	f.lunge = maxf(0.0, f.lunge - delta / (Ui.FAST * 2.0))
 	f.flash = maxf(0.0, f.flash - delta / (Ui.FAST * 1.5))
 	if f.dead and f.fall > 0.0:
 		f.fall = maxf(0.0, f.fall - delta / Ui.SLOW)
@@ -892,12 +1042,11 @@ func _draw_overlay() -> void:
 	var w: WarDef = run.war
 	var small: int = Ui.fs(Ui.FONT_CAPTION)
 	var enemy_top: Rect2 = enemy_rect(w.cols * (w.rows - 1))
-	var head: String = Strings.ENEMY_ZONE % (shown_round if battle != null else run.round)
-	_text(font, Vector2(0, enemy_top.position.y - _cell * 0.16), head, size.x, small, Ui.ENEMY.lightened(0.25))
 	var bench0: Rect2 = slot_rect(run.field_size())
 	_draw_raised(_overlay)
 	# Labels help while placing; a battle only needs the figures and their health.
 	if battle == null:
+		_text(font, Vector2(0, enemy_top.position.y - _cell * 0.16), Strings.ENEMY_ZONE % run.round, size.x, small, Ui.ENEMY.lightened(0.25))
 		_text(font, Vector2(0, bench0.position.y - _cell * 0.16), Strings.BENCH, size.x, small, Ui.TEXT)
 	for row: int in w.rows if battle == null else 0:
 		var name: String = Strings.FRONT if row == 0 else Strings.BACK_ROW
@@ -913,6 +1062,8 @@ func _draw_overlay() -> void:
 				continue
 			var fg: Fig = _fig_of(fi)
 			var top: Vector2 = to_screen(fg.home + Vector3(0, fg.height + 0.08, 0))
+			if fg.picture:
+				top = to_screen(fg.home) + Vector2(0, 16.0 - _cell * BAR_RISE)
 			var bar: Rect2 = Rect2(top + Vector2(-_cell * 0.34, -16), Vector2(_cell * 0.68, 14))
 			_overlay.draw_style_box(_bar_back, bar.grow(4))
 			var full: float = clampf(fi.hp / fi.max_hp, 0.0, 1.0)

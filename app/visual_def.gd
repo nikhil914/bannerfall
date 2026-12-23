@@ -23,7 +23,22 @@ extends Resource
 @export var shadow_opacity: float = 0.5
 @export var contact_shadow: float = 0.5
 
+@export_group("Unit pictures")
+## Side of the whole picture in cells, and how much each star adds.
+@export var picture_size: float = 0.92
+@export var picture_star: float = 0.04
+## How far a picture moves towards the camera, so the plinth never cuts off the feet. The
+## camera is orthographic, so nothing moves on screen. Rows are 0.84 apart in depth.
+@export var picture_push: float = 0.3
+@export var picture_shadow: float = 0.55
+
 @export_group("Juice")
+@export var hop_time: float = 0.3
+@export var hop_height: float = 0.38
+@export var lunge_reach: float = 0.24
+@export var lunge_windup: float = 0.07
+@export var lunge_tilt: float = 0.16
+@export var fall_tilt: float = 1.25
 @export var merge_time: float = 0.42
 @export var merge_squash: float = 0.3
 @export var merge_glow: float = 1.0
