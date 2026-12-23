@@ -104,7 +104,7 @@ if ! jarsigner -verify "$out" > /dev/null; then
   echo "$out is not signed" >&2
   exit 1
 fi
-keytool -printcert -jarfile "$out" | sed -n '1,3p'
+keytool -printcert -jarfile "$out" | grep -E 'Owner:|SHA256:'
 
 # The bundle must ask for no permission that would change the store answers, and its
 # 64-bit libraries must be aligned for 16 KB memory pages.

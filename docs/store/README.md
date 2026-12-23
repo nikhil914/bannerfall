@@ -19,6 +19,7 @@ The one checklist for putting Bannerfall on Google Play. Everything to paste or 
 - [ ] Back up the keystore file and its password somewhere outside GitHub. Secrets can't be read back.
 - [ ] Merge the release branch to `main`. Merging publishes nothing.
 - [ ] Actions > **Release** > **Run workflow** on `main`, tag `v1.2.1`, `build: check`. It builds a bundle with a throwaway key, checks it and publishes nothing.
+- [ ] Run it with `build: signed` to get the signed files as a workflow artifact and test them. This publishes nothing.
 - [ ] Run it again with tag `v1.2.1` and `build: release`. The GitHub release gets `bannerfall-1.2.1.apk` and `bannerfall-1.2.1.aab`.
 - [ ] Install the APK on a phone and go through [Check on a phone](#check-on-a-phone).
 
