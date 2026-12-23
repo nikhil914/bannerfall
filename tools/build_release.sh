@@ -116,10 +116,8 @@ if grep -qE '\.(INTERNET|AD_ID|ACCESS_[A-Z_]+)$' <<< "$names"; then
   echo "Unexpected permission, update docs/store/app-content.md first" >&2
   exit 1
 fi
-if ! grep -aq 'com\.redbrickdev\.bannerfall' "$work/base/manifest/AndroidManifest.xml"; then
-  echo "Wrong package name in the bundle" >&2
-  exit 1
-fi
+python3 tools/bundle_info.py "$out" package=com.redbrickdev.bannerfall \
+  versionName="$version" versionCode="$code" targetSdkVersion=36
 for lib in "$work"/base/lib/arm64-v8a/*.so; do
   if readelf -lW "$lib" | awk '$1 == "LOAD" { print $NF }' | grep -qvE '^0x(4000|10000)$'; then
     echo "$(basename "$lib") is not aligned to 16 KB" >&2
@@ -127,7 +125,7 @@ for lib in "$work"/base/lib/arm64-v8a/*.so; do
   fi
 done
 rm -rf "$work"
-echo "Package, permissions and 16 KB alignment are fine."
+echo "Package, version, target SDK, permissions and 16 KB alignment are fine."
 if [ "$mode" = check ]; then
   echo "Export check passed, bundle and throwaway key deleted."
 else
