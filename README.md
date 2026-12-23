@@ -41,7 +41,7 @@ godot --headless --path . -s res://tools/make_data.gd   # regenerate the balance
 2. Add `docs/release-notes/vX.Y.Z.md`.
 3. Publish a GitHub release tagged `vX.Y.Z`, or run the **Release** workflow by hand with that tag.
 
-The workflow signs with the repository secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`. Use the same key as the 1.0.0 release so installed copies update. Without the secrets it builds a debug APK instead.
+The workflow signs with the repository secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`. Use the same key as the 1.0.0 release so installed copies update. A `signed` or `release` build stops and names the secret when one is missing or wrong. `build: signed` makes the signed APK and `.aab` as a workflow artifact without publishing a release.
 
 For Google Play, follow [docs/store/README.md](docs/store/README.md). Privacy policy: https://nikhil914.github.io/bannerfall/privacy/
 
