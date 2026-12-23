@@ -19,6 +19,10 @@ func _ready() -> void:
 		elif a.begins_with("set:"):
 			var kv: PackedStringArray = a.substr(4).split("=")
 			Save.set_value(kv[0], JSON.parse_string(kv[1]))
+		elif a.begins_with("safe:"):
+			# safe:top:bottom, a cutout and a system bar in canvas px.
+			var s: PackedStringArray = a.split(":")
+			Ui.safe_override = Vector4(0, float(s[1]), 0, float(s[2]))
 	var main: Node = load("res://main.tscn").instantiate()
 	root.add_child.call_deferred(main)
 	for i: int in 10:
@@ -29,7 +33,7 @@ func _ready() -> void:
 		await process_frame
 	for k: int in range(2, args.size()):
 		var a: String = args[k]
-		if a == "wipe" or a.begins_with("seed:") or a.begins_with("set:"):
+		if a == "wipe" or a.begins_with("seed:") or a.begins_with("set:") or a.begins_with("safe:"):
 			continue
 		if a.begins_with("key:"):
 			var kev: InputEventKey = InputEventKey.new()

@@ -8,9 +8,9 @@ const KINDS: Array[String] = ["field", "base", "banner", "paint"]
 const DEFAULTS: Dictionary = {"field": "spring", "base": "plain", "banner": "plain", "paint": "clay"}
 
 const FIELDS: Dictionary = {
-	"spring": {"grass": Color("#4f8044"), "grass_enemy": Color("#6f7a44"), "side": Color("#6b5237"), "dirt": Color("#8a6640"), "table": Color("#2c2633"), "speck": Color("#9fd27f"), "sky": Color("#161925")},
-	"autumn": {"grass": Color("#8a6a36"), "grass_enemy": Color("#946038"), "side": Color("#5e3f2a"), "dirt": Color("#7a4f2c"), "table": Color("#2d2329"), "speck": Color("#e8913a"), "sky": Color("#1b1820")},
-	"snow": {"grass": Color("#c9d6e6"), "grass_enemy": Color("#d6d2e0"), "side": Color("#eef3f9"), "dirt": Color("#8e9bb2"), "table": Color("#222838"), "speck": Color("#ffffff"), "sky": Color("#151a26")},
+	"spring": {"grass": Color("#86b84a"), "grass_enemy": Color("#c9ae66"), "side": Color("#8a6238"), "dirt": Color("#a97b4a"), "table": Color("#3f5678"), "speck": Color("#b9de74"), "sky": Color("#161925")},
+	"autumn": {"grass": Color("#d09a48"), "grass_enemy": Color("#c98a5c"), "side": Color("#7a4d30"), "dirt": Color("#945f38"), "table": Color("#4d4663"), "speck": Color("#ef8a35"), "sky": Color("#161925")},
+	"snow": {"grass": Color("#c6d6e8"), "grass_enemy": Color("#cfc3d8"), "side": Color("#a9bdd6"), "dirt": Color("#93a3bd"), "table": Color("#3a527c"), "speck": Color("#ffffff"), "sky": Color("#161925")},
 }
 const BASES: Dictionary = {"plain": "", "ring": "ring", "gold": "gold"}
 const BANNERS: Dictionary = {"plain": "plain", "chevron": "chevron", "tower": "tower"}
@@ -57,5 +57,6 @@ static func paint(c: Color, mode: Variant) -> Color:
 		1:
 			return Color.from_hsv(c.h, minf(1.0, c.s * 1.25 + 0.05), minf(1.0, c.v * 1.08))
 		2:
-			return c.lerp(BRONZE, 0.35)
+			# Pale units take more bronze, or they end up skin-coloured.
+			return c.lerp(BRONZE, 0.7 if c.s < 0.2 else 0.35)
 	return c

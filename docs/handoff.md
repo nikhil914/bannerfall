@@ -9,7 +9,7 @@ Everything needed to pick up Bannerfall as its own project, without reading the 
 | Game | Bannerfall |
 | Type | Standalone Android app, portrait |
 | Package | `com.redbrickdev.bannerfall` |
-| Version | 1.2.1 (version code 10201) |
+| Version | 1.3.0 (version code 10300) |
 | Engine | Godot 4.6.3 stable, GDScript, Compatibility renderer |
 | Tests | GUT 9.6.1, kept in `addons/gut` |
 | Code | [nikhil914/bannerfall](https://github.com/nikhil914/bannerfall), split out of [`apps/bannerfall/`](https://github.com/nikhil914/rolling-towers/tree/main/apps/bannerfall) in [nikhil914/rolling-towers](https://github.com/nikhil914/rolling-towers) with its history |
@@ -49,7 +49,7 @@ All paths are relative to the repository root.
 | `rules/` | Game rules, no Node dependencies: `banner_def.gd` (BannerDef), `battle.gd` (Battle), `piece.gd` (Piece), `unit_def.gd` (UnitDef), `war_def.gd` (WarDef), `war_run.gd` (WarRun) |
 | `app/` | App state with no Nodes: `run_record.gd` (saved run log), `records.gd`, `daily.gd`, `streak.gd`, `daily_goals.gd`, `collection.gd` and `looks.gd` (looks and their unlocks), `codex.gd`, `history.gd`, `achievements.gd`, `progress.gd` (turns play events into all of these), `quality.gd` and `quality_watch.gd` (graphics levels), `effects_clock.gd` (hit stop and shake), `strings.gd` |
 | `view/` | Thin views: `war_view.gd` (one war), `war_stage.gd` (field layout, input, screen reader buttons), `war_stage_2d.gd` (flat field, the Simple board), `war_stage_3d.gd` (3D field), `mesh_kit.gd`, `unit_figure.gd`, `stage_fx.gd` (pooled effects), `title_hero.gd`, `look_swatch.gd`, `unit_art.gd` |
-| `data/` | Balance: `war.tres` (WarDef, written by `tools/make_data.gd`) |
+| `data/` | Balance: `war.tres` (WarDef). Look and feel of the 3D field: `visuals.tres` (VisualDef). Both written by `tools/make_data.gd`; with `-- visuals` it writes only the second |
 | `tools/` | `make_data.gd` regenerates the balance data. Run with `godot --headless --path . -s res://tools/make_data.gd`. The tuning tables live at the top of that script. `test.sh`, `build_apk.sh` and `shot.sh` (+ `shot.gd`) run the tests, export the APK and take screenshots |
 | `tests/unit/` | GUT tests: `test_battle.gd` (11 tests), `test_war_run.gd` (13 tests) |
 | `kit/` | Shell shared with the other small games, first copied from [`apps/_kit/`](https://github.com/nikhil914/rolling-towers/tree/main/apps/_kit) in rolling-towers and now kept here: `save.gd` (JSON save in `user://save.json`), `sfx.gd` (synthesised tones and haptics), `shell.gd` (title, level grid, settings, results, Android back), `ui.gd`, `star_row.gd`, Fredoka font and its OFL licence |
@@ -78,7 +78,7 @@ tools/shot.sh out.png 1      # screenshot of level 1 under xvfb; taps are window
 
 Release (signed APK on GitHub):
 
-1. Bump `config/version` in `project.godot` and `version/code` in both presets of `export_presets.cfg` (1.2.1 is 10201; a test checks it).
+1. Bump `config/version` in `project.godot` and `version/code` in both presets of `export_presets.cfg` (1.3.0 is 10300; a test checks it).
 2. Add notes at `docs/release-notes/vX.Y.Z.md`.
 3. Publish a GitHub release with tag `vX.Y.Z`, or run the **Release** workflow by hand with that tag ([Actions](https://github.com/nikhil914/bannerfall/actions/workflows/release.yml)). `build: release` signs with the repository secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`; `build: debug` makes `com.redbrickdev.bannerfall.debug` that installs next to the release app; `build: check` tests the Play bundle export and publishes nothing. A `release` build also attaches the signed `.aab`.
 4. `build: signed` makes the same signed files as `release` but keeps them as a workflow artifact and publishes nothing. When a secret is missing or wrong, both stop and name it (`tools/check_key.sh`).
@@ -104,9 +104,24 @@ Google Play: listing text, declarations, graphics and the step-by-step checklist
 - `WarStage3D` draws the field in a SubViewport with an orthographic camera tilted 50 degrees, one sun and clay materials coloured by vertex colour. Every shape is built in code by `MeshKit`; each figure is one mesh.
 - The ground is laid out so every place projects onto the same screen rect as on the flat field (world x in cells, world z in cells / sin 50). Input, drag and the screen reader buttons stay in `WarStage` and work the same on both fields. `tests/unit/test_stage_3d.gd` checks this against the camera.
 - `EffectsClock` runs hit stop and camera shake without touching `Engine.time_scale`. Reduce motion turns off shake, hit stop, idle motion and confetti.
-- Graphics: Auto, High, Balanced, Saver, Simple board. Auto starts at High; `QualityWatch` steps down one level when the 90th percentile frame stays over 20 ms for 3 s, and offers Simple board once if Saver is still over 33 ms. It never steps up.
-- The Compatibility renderer lights a sun without shadows more dimly, so `_sun_energy()` gives it more energy to keep every level looking the same.
+- Graphics: Auto, High, Medium, Low, Simple board (`BALANCED` and `SAVER` in code). Auto starts at High; `QualityWatch` steps down one level when the 90th percentile frame stays over 20 ms for 3 s, and offers Simple board once if Low is still over 33 ms. It never steps up.
+- The Compatibility renderer lights a sun without shadows more dimly, so `visuals.tres` has one key energy for each case to keep every level looking the same.
 - `tools/perf.sh` prints draw calls and triangles for three states. Debug builds: tap the version line in Settings five times for a frame overlay.
+
+## Clay look (1.3.0)
+
+- `view/shaders/clay.gdshader` shades every figure and the board without textures: vertex colour, one wrapped key light, a sky and ground fill, a rim and slightly darker edges. The Compatibility renderer shades in sRGB space, so the shader uses colours as they are. `ClayKit` builds the materials from `data/visuals.tres`.
+- A figure is one surface and one draw. Hit flash, merge glow and banner glow are the instance uniform `glow`, so they add no material. `Builder.shine` makes a part give off light, as the mage's orb does.
+- `MeshKit.Builder.tri()` takes corners counter-clockwise seen from outside. Up to 1.2.1 all shapes but `frame` were wound the wrong way and showed their far insides. `test_shapes_face_outwards` guards this.
+- New units: few flat colours, no texture, a large head and one big prop that reads from above. Keep the colour apart from the others for colour-blind players (`tests/unit/test_palette.gd`) and the mesh under 2,500 triangles.
+- Juice goes through `WarStage` hooks (`merge_into`, `rally`, `add_events`, `celebrate`). Reduce motion keeps the colour cues and drops squash, bob, particles and shake.
+- The war screen is the field plus a dock at the bottom edge. `Ui.safe_insets()` gives cutouts and system bars in canvas px; `tools/shot.sh out.png 0 safe:110:60` tries them on a desktop.
+
+| `tools/perf.sh` | Draw calls | Triangles |
+|---|---|---|
+| Biggest board, High | 41 | 45,754 |
+| Busiest moment, High | 82 | 64,178 |
+| Busiest moment, Medium | 61 | 34,394 |
 
 ## Save keys
 
@@ -123,6 +138,7 @@ All in `user://save.json`. A 1.1 save loads unchanged; missing keys take default
 | `codex` | Best star and best war per unit |
 | `history` | Last 20 finished wars with seeds |
 | `last_day` | Last date played, for days played and the welcome back line |
+| `banner_patterns` | Weave patterns on role banners, on by default |
 | `graphics`, `graphics_auto`, `shake`, `simple_offer` | Graphics level, the level Auto settled on, shake strength, the Simple board offer |
 
 ## Open ideas
@@ -134,4 +150,4 @@ All in `user://save.json`. A 1.1 save loads unchanged; missing keys take default
 
 Paste this as the first message or the project instructions of a new project for this game:
 
-> You are working on **Bannerfall**, a small offline Android game in Godot 4.6.3 (GDScript, static typing, Compatibility renderer, portrait 1080x1920), package `com.redbrickdev.bannerfall`, current version 1.2.1. The code is at https://github.com/nikhil914/bannerfall. Read `docs/handoff.md` first. Rules live in `rules/` with no Node dependencies, views in `view/`, balance in `data/*.tres`, GUT tests in `tests/unit/`. Run `tools/test.sh` before every commit; it must pass with no errors or warnings. Follow the project rules in that file.
+> You are working on **Bannerfall**, a small offline Android game in Godot 4.6.3 (GDScript, static typing, Compatibility renderer, portrait 1080x1920), package `com.redbrickdev.bannerfall`, current version 1.3.0. The code is at https://github.com/nikhil914/bannerfall. Read `docs/handoff.md` first. Rules live in `rules/` with no Node dependencies, views in `view/`, balance in `data/*.tres`, GUT tests in `tests/unit/`. Run `tools/test.sh` before every commit; it must pass with no errors or warnings. Follow the project rules in that file.

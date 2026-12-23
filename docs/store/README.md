@@ -15,7 +15,7 @@ The one checklist for putting Bannerfall on Google Play. Everything to paste or 
 ## 1. Build the bundle
 
 - [ ] Let GitHub Actions run again. It doesn't start in a private repository while a payment has failed or the spending limit is used up. Either make the repository public (Settings > General > Danger Zone), where Actions is free, or fix Billing & plans.
-- [ ] Settings > Secrets and variables > Actions: add `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD` if they are missing. Use the key that signed 1.0.0: certificate `CN=rolling tower game, OU=Red Brick Dev, C=AE`, SHA-256 starting `2268d52b81ea621d`. The build log prints the certificate it used. The key password must be the same as the keystore password, because Godot's bundle export takes only one.
+- [ ] Settings > Secrets and variables > Actions: add `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD` if they are missing. Use the key that signed 1.2.1: SHA-256 starting `CEE95FD35DFB29E2`. The 1.0.0 APK had another key (starting `2268d52b81ea621d`), so sideloaded 1.0.0 copies must be uninstalled before a newer version installs. The build log prints the certificate it used. The key password must be the same as the keystore password, because Godot's bundle export takes only one.
 - [ ] Back up the keystore file and its password somewhere outside GitHub. Secrets can't be read back.
 - [ ] Merge the release branch to `main`. Merging publishes nothing.
 - [ ] Actions > **Release** > **Run workflow** on `main`, tag `v1.2.1`, `build: check`. It builds a bundle with a throwaway key, checks it and publishes nothing.
@@ -30,7 +30,7 @@ The one checklist for putting Bannerfall on Google Play. Everything to paste or 
 - [ ] **Store settings.** Category, tags, contact email and website from [listing.md](listing.md).
 - [ ] **Main store listing.** Name, short and full description from [listing.md](listing.md). From [graphics/](graphics): `icon-512.png`, `feature-graphic.png`, then `screenshot-1` to `screenshot-6` in order.
 - [ ] **Countries.** Pick where the test and the release are available.
-- [ ] **App signing.** Google makes its own app signing key by default. Phones with the sideloaded 1.0.0 can then not update from Play: they must uninstall first, which deletes their progress. To avoid that, use Change key on the Play app signing page and give Google the key that signed 1.0.0. This is possible only before the first open test or production release ([source](https://support.google.com/googleplay/android-developer/answer/9842756)).
+- [ ] **App signing.** Google makes its own app signing key by default. Phones with an APK from GitHub can then not update from Play: they must uninstall first, which deletes their progress. To let the 1.2.1 APK update, use Change key on the Play app signing page and give Google the key that signed it. This is possible only before the first open test or production release ([source](https://support.google.com/googleplay/android-developer/answer/9842756)).
 
 ## 3. Closed test
 

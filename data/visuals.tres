@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="VisualDef" format=3]
+
+[ext_resource type="Script" path="res://app/visual_def.gd" id="1_r7o23"]
+
+[resource]
+script = ExtResource("1_r7o23")
+roughness = 0.88
+rim_color = Color(1, 0.95686275, 0.8784314, 1)
+edge_darken = 0.35
+key_color = Color(1, 0.9411765, 0.84705883, 1)
+key_energy_shadow = 0.74
+key_energy_plain = 1.42
+fill_sky = Color(0.7647059, 0.83137256, 1, 1)
+fill_ground = Color(0.5411765, 0.43529412, 0.4, 1)
+fill_energy = 0.42
+shadow_opacity = 0.6
+hit_flash = 0.4

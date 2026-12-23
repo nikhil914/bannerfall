@@ -6,6 +6,8 @@ extends RefCounted
 ## Lower faces get darker vertex colour as painted-in ambient occlusion.
 
 const AO_LOW: float = 0.72
+## Worn edges: how much lighter the colour gets on the bevel of a box or cylinder.
+const EDGE_LIGHT: float = 0.1
 
 static var _cache: Dictionary = {}
 
@@ -14,6 +16,8 @@ static var _cache: Dictionary = {}
 class Builder:
 	extends RefCounted
 	var surfaces: Array[Dictionary] = []
+	## Light of its own for the shapes added next, 0 for plain clay. Kept in uv.y.
+	var shine: float = 0.0
 	var _cur: int = 0
 	var _v: PackedVector3Array = PackedVector3Array()
 	var _n: PackedVector3Array = PackedVector3Array()
@@ -51,13 +55,15 @@ class Builder:
 		_v.append(v)
 		_n.append(n)
 		_c.append(c)
-		_uv.append(uv)
+		_uv.append(uv + Vector2(0, shine))
 		return _v.size() - 1
 
+	## Adds a triangle whose corners run counter-clockwise seen from outside. Godot's front
+	## faces are clockwise, so the last two swap here.
 	func tri(a: int, b: int, c: int) -> void:
 		_i.append(a)
-		_i.append(b)
 		_i.append(c)
+		_i.append(b)
 
 	func quad(a: int, b: int, c: int, d: int) -> void:
 		tri(a, b, c)
@@ -90,6 +96,12 @@ class Builder:
 static func ao(c: Color, n: Vector3, y_frac: float = 1.0) -> Color:
 	var k: float = lerpf(AO_LOW, 1.0, clampf(n.y * 0.5 + 0.5, 0.0, 1.0) * 0.7 + clampf(y_frac, 0.0, 1.0) * 0.3)
 	return Color(c.r * k, c.g * k, c.b * k, c.a)
+
+
+## Colour of a point on a bevel, where the clay is worn a little lighter. bevel is 0 on a flat
+## face and 1 on the edge itself.
+static func worn(c: Color, bevel: float) -> Color:
+	return c.lightened(EDGE_LIGHT * clampf(bevel, 0.0, 1.0))
 
 
 ## Corner samples of one axis of a rounded box: straight middle, curved ends.
@@ -131,7 +143,7 @@ static func rounded_box(b: Builder, xf: Transform3D, size: Vector3, bevel: float
 				var nn: Vector3 = d.normalized() if d.length() > 0.0001 else n
 				var pos: Vector3 = q + nn * r
 				var wn: Vector3 = (basis * nn).normalized()
-				var idx: int = b.add(xf * pos, wn, ao(col, wn, (pos.y + h.y) / maxf(size.y, 0.0001)))
+				var idx: int = b.add(xf * pos, wn, ao(worn(col, (1.0 - nn.dot(n)) * 3.4), wn, (pos.y + h.y) / maxf(size.y, 0.0001)))
 				if base < 0:
 					base = idx
 		var w: int = us.size()
@@ -171,10 +183,17 @@ static func _lathe(b: Builder, xf: Transform3D, prof: Array[Vector2], norms: Arr
 				start = idx
 		rows.append(start)
 	for k: int in prof.size() - 1:
+		# The camera never sees flat undersides, and a row that ends in a point needs one
+		# triangle per side, not two.
+		if norms[k].y < -0.99 and prof[k].x < 0.001 and is_equal_approx(prof[k].y, prof[k + 1].y):
+			continue
 		for s: int in sides:
 			var a0: int = rows[k] + s
 			var b0: int = rows[k + 1] + s
-			b.quad(a0, b0, b0 + 1, a0 + 1)
+			if prof[k].x > 0.001:
+				b.tri(a0, b0 + 1, a0 + 1)
+			if prof[k + 1].x > 0.001:
+				b.tri(a0, b0, b0 + 1)
 
 
 ## Capsule standing on y = 0 with total height and radius.
@@ -269,7 +288,7 @@ static func frame(b: Builder, xf: Transform3D, half: float, width: float, col: C
 		var b1: int = b.add(xf * outer[(k + 1) % 4], n, col)
 		var c: int = b.add(xf * inner[(k + 1) % 4], n, col)
 		var d: int = b.add(xf * inner[k], n, col)
-		b.quad(a, b1, c, d)
+		b.quad(d, c, b1, a)
 
 
 ## Soft round shadow: a disc fading from dark centre to a clear rim. Shared and cached.
