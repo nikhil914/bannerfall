@@ -9,7 +9,7 @@ Everything needed to pick up Bannerfall as its own project, without reading the 
 | Game | Bannerfall |
 | Type | Standalone Android app, portrait |
 | Package | `com.redbrickdev.bannerfall` |
-| Version | 1.3.0 (version code 10300) |
+| Version | 1.3.1 (version code 10301) |
 | Engine | Godot 4.6.3 stable, GDScript, Compatibility renderer |
 | Tests | GUT 9.6.1, kept in `addons/gut` |
 | Code | [nikhil914/bannerfall](https://github.com/nikhil914/bannerfall), split out of [`apps/bannerfall/`](https://github.com/nikhil914/rolling-towers/tree/main/apps/bannerfall) in [nikhil914/rolling-towers](https://github.com/nikhil914/rolling-towers) with its history |
@@ -49,7 +49,7 @@ All paths are relative to the repository root.
 | `rules/` | Game rules, no Node dependencies: `banner_def.gd` (BannerDef), `battle.gd` (Battle), `piece.gd` (Piece), `unit_def.gd` (UnitDef), `war_def.gd` (WarDef), `war_run.gd` (WarRun) |
 | `app/` | App state with no Nodes: `run_record.gd` (saved run log), `records.gd`, `daily.gd`, `streak.gd`, `daily_goals.gd`, `collection.gd` and `looks.gd` (looks and their unlocks), `codex.gd`, `history.gd`, `achievements.gd`, `progress.gd` (turns play events into all of these), `quality.gd` and `quality_watch.gd` (graphics levels), `effects_clock.gd` (hit stop and shake), `strings.gd` |
 | `assets/units/` | One 512x512 transparent PNG per unit, named by unit id |
-| `view/` | Thin views: `war_view.gd` (one war), `war_stage.gd` (field layout, input, screen reader buttons), `war_stage_2d.gd` (flat field, the Simple board), `war_stage_3d.gd` (3D field), `mesh_kit.gd`, `unit_picture.gd` (unit pictures), `unit_figure.gd` (plinths and spare figures), `stage_fx.gd` (pooled effects), `title_hero.gd`, `look_swatch.gd`, `unit_art.gd` |
+| `view/` | Thin views: `war_view.gd` (one war), `war_stage.gd` (field layout, input, screen reader buttons), `war_stage_2d.gd` (flat field, the Simple board), `war_stage_3d.gd` (3D field), `mesh_kit.gd`, `unit_picture.gd` (unit pictures), `unit_life.gd` (how they move), `unit_fight.gd` (how each weapon strikes), `unit_figure.gd` (plinths and spare figures), `stage_fx.gd` (pooled effects), `title_hero.gd`, `look_swatch.gd`, `unit_art.gd` |
 | `data/` | Balance: `war.tres` (WarDef). Look and feel of the 3D field: `visuals.tres` (VisualDef). Both written by `tools/make_data.gd`; with `-- visuals` it writes only the second |
 | `tools/` | `make_data.gd` regenerates the balance data. Run with `godot --headless --path . -s res://tools/make_data.gd`. The tuning tables live at the top of that script. `test.sh`, `build_apk.sh` and `shot.sh` (+ `shot.gd`) run the tests, export the APK and take screenshots |
 | `tests/unit/` | GUT tests: `test_battle.gd` (11 tests), `test_war_run.gd` (13 tests) |
@@ -79,7 +79,7 @@ tools/shot.sh out.png 1      # screenshot of level 1 under xvfb; taps are window
 
 Release (signed APK on GitHub):
 
-1. Bump `config/version` in `project.godot` and `version/code` in both presets of `export_presets.cfg` (1.3.0 is 10300; a test checks it).
+1. Bump `config/version` in `project.godot` and `version/code` in both presets of `export_presets.cfg` (1.3.1 is 10301; a test checks it).
 2. Add notes at `docs/release-notes/vX.Y.Z.md`.
 3. Publish a GitHub release with tag `vX.Y.Z`, or run the **Release** workflow by hand with that tag ([Actions](https://github.com/nikhil914/bannerfall/actions/workflows/release.yml)). `build: release` signs with the repository secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`; `build: debug` makes `com.redbrickdev.bannerfall.debug` that installs next to the release app; `build: check` tests the Play bundle export and publishes nothing. A `release` build also attaches the signed `.aab`.
 4. `build: signed` makes the same signed files as `release` but keeps them as a workflow artifact and publishes nothing. When a secret is missing or wrong, both stop and name it (`tools/check_key.sh`).
@@ -127,11 +127,37 @@ Google Play: listing text, declarations, graphics and the step-by-step checklist
 - Size, shadow, hop, lunge and fall settings are in `app/visual_def.gd`, apart from the balance data.
 - `tests/unit/test_unit_pictures.gd` checks the files, the feet and star positions and the merge slide.
 
+### Unit life
+
+- `view/unit_life.gd` works out a pose for each unit from the time and its place: breath, sway, head, blink and a small act of its own every five seconds or so. `unit_sprite.gdshader` bends the picture into the pose. It adds no draw calls and never touches the rules or the seeded random numbers.
+- `UnitLife.PARTS` says where the eyes, props and light spots of each picture are. A new unit needs a row there. A unit without one still breathes and sways.
+- `WarStage3D` puts the battle motion on top. A hit pushes a unit away from the attacker and shuts its eyes. Merged units jump, dragged ones swing and a picked one does its act.
+- Acts stop during a battle, so only attacks and hits draw the eye. Reduce motion turns all of it off.
+- The amounts are in `app/visual_def.gd`, group "Unit life".
+
+### Fight moves
+
+- `view/unit_fight.gd` holds one move per role in four beats: wind-up, strike, contact, way back. The wind-up is read from the fighter's own timer before the blow. After the blow the strike takes 20 to 90 ms, and the flash, number and fall wait until the weapon, arrow or fireball arrives (`WarStage3D._later`). The battle itself is never changed or delayed; `test_unit_fight.gd` checks that.
+
+| Unit | Move | Effect |
+|---|---|---|
+| Shieldbearer | Crouches, then drives the shield in | Wave of air, sparks, dust, a longer stagger |
+| Archer | Turns the bow, draws string and arrow, kicks back | Arrow that bends in flight, sticks and shivers |
+| Pikeman | Pulls back, steps and thrusts | One long line through both units |
+| Ember Mage | Rises while the orb grows, throws | Fireball, flash, embers, smoke |
+| Mender | Lifts the staff with eyes shut | Light in an arc, a green ring where it lands |
+| Shade | Crouches, gone in smoke, cuts twice, back home | Two crossed cuts, smoke at both ends |
+
+- A shieldbearer that is hit takes it on the shield. Health bars follow a unit that lunges.
+- Cuts, streaks and soft lights are three more pools in `StageFx`, one draw each. Only a kill stops time, for 60 ms, because many hits land at once.
+- `assets/units/archer_weapon.png` masks the bow, so it can turn in the hand without bending the archer. A `<unit_id>_weapon.png` does the same for any unit whose weapon does not cross the body.
+- The weapon sounds are made from filtered noise in `kit/sfx.gd`.
+
 | `tools/perf.sh` | Draw calls | Triangles |
 |---|---|---|
-| Biggest board, High | 35 | 21,742 |
-| Busiest moment, High | 68 | 27,898 |
-| Busiest moment, Medium | 61 | 34,394 |
+| Biggest board, High | 35 | 27,202 |
+| Busiest moment, High | 84 | 35,810 |
+| Busiest moment, Medium | 79 | 24,362 |
 
 ## Save keys
 
@@ -160,4 +186,4 @@ All in `user://save.json`. A 1.1 save loads unchanged; missing keys take default
 
 Paste this as the first message or the project instructions of a new project for this game:
 
-> You are working on **Bannerfall**, a small offline Android game in Godot 4.6.3 (GDScript, static typing, Compatibility renderer, portrait 1080x1920), package `com.redbrickdev.bannerfall`, current version 1.3.0. The code is at https://github.com/nikhil914/bannerfall. Read `docs/handoff.md` first. Rules live in `rules/` with no Node dependencies, views in `view/`, balance in `data/*.tres`, GUT tests in `tests/unit/`. Run `tools/test.sh` before every commit; it must pass with no errors or warnings. Follow the project rules in that file.
+> You are working on **Bannerfall**, a small offline Android game in Godot 4.6.3 (GDScript, static typing, Compatibility renderer, portrait 1080x1920), package `com.redbrickdev.bannerfall`, current version 1.3.1. The code is at https://github.com/nikhil914/bannerfall. Read `docs/handoff.md` first. Rules live in `rules/` with no Node dependencies, views in `view/`, balance in `data/*.tres`, GUT tests in `tests/unit/`. Run `tools/test.sh` before every commit; it must pass with no errors or warnings. Follow the project rules in that file.

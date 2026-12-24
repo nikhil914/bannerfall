@@ -24,6 +24,15 @@ const BAR_RISE: float = 0.79
 const ENEMY_BASE: int = 12
 const MERGE_SLIDE: float = 0.22
 const MAX_NUMBERS: int = 8
+const STEEL_LIGHT: Color = Color("#e4f0ff")
+const SPARK: Color = Color("#ffe9a8")
+const DUST: Color = Color("#d8ccb4")
+const FIRE: Color = Color("#ff7a2a")
+const FIRE_CORE: Color = Color("#ffe08a")
+const LEAF: Color = Color("#8fe36a")
+const LEAF_DARK: Color = Color("#5fae3c")
+const SHADOW: Color = Color("#4a2a78")
+const CUT: Color = Color("#c9a4ff")
 
 var style: Dictionary = {}
 var quality: int = Quality.Level.HIGH
@@ -46,7 +55,12 @@ var _banners: Array[Node3D] = []
 var _banner_fall: Array[float] = []
 var _overlay: Control
 var _mats: Dictionary = {}
-var _quad: QuadMesh = UnitPicture.quad()
+## Fades acts and looks to the side out when a battle starts, 1 to 0.
+var _acts: float = 1.0
+var _swing: float = 0.0
+var _drag_x: float = NAN
+var _greeted: int = -1
+var _quad: ArrayMesh = UnitPicture.quad()
 var _layout_key: String = ""
 var _time: float = 0.0
 var _hop: float = 0.0
@@ -60,6 +74,8 @@ var _bar_enemy: StyleBoxFlat = Ui.box(Ui.BAD, 7)
 var _clock: EffectsClock = EffectsClock.new()
 var _fx: StageFx
 var _numbers: Array[Dictionary] = []
+## Hits and effects on their way: {"t": seconds left, "call": Callable}.
+var _queue: Array[Dictionary] = []
 var _felled: int = 0
 var _cheer: float = 0.0
 var _look: VisualDef = Quality.visuals()
@@ -89,8 +105,7 @@ class Fig:
 	var pop: float = 0.0
 	var back: float = 0.0
 	var back_from: Vector3 = Vector3.ZERO
-	var lunge: float = 0.0
-	var dir: Vector3 = Vector3.ZERO
+	var swing: UnitFight.Swing = UnitFight.Swing.new()
 	var flash: float = 0.0
 	var flash_col: Color = Color.WHITE
 	## Glow after a merge or a raised banner, 1 down to 0.
@@ -106,9 +121,24 @@ class Fig:
 	var hop: float = 0.0
 	var hop_from: Vector3 = Vector3.ZERO
 	var solid: float = 1.0
+	## How far the attack has carried it from its place; the health bar goes along.
+	var moved: Vector3 = Vector3.ZERO
 	var height: float = 0.6
 	var pop_delay: float = 0.0
 	var dust: bool = false
+	## Pushed back by a hit, 1 down to 0, away from the attacker.
+	var recoil: float = 0.0
+	var recoil_dir: Vector3 = Vector3.ZERO
+	var recoil_power: float = 1.0
+	## Holds the shield up against a hit, 1 down to 0.
+	var guard: float = 0.0
+	## Does its act at once, 1 down to 0, when it is picked.
+	var greet: float = 0.0
+	var pose: UnitLife.Pose = UnitLife.Pose.new()
+	var shown_body: Color = Color(0, 0, 0, 0)
+	var shown_head: Color = Color(0, 0, 0, 0)
+	var unit: String = ""
+	var role: int = 0
 	## An arrow is still flying at this figure; it falls when it lands.
 	var pending: bool = false
 
@@ -244,6 +274,7 @@ func _build_scene() -> void:
 		_figs.append(f)
 	_fx = StageFx.new(_world, _mats["fx"])
 	_fx.budget = float(p["particles"])
+	_fx.face = _camera.basis.orthonormalized()
 	for i: int in run.war.lives + 1:
 		var bn: MeshInstance3D = MeshInstance3D.new()
 		bn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -502,6 +533,8 @@ func _set_fig(index: int, def: UnitDef, star: int, enemy: bool, home: Vector3) -
 	if key != f.key:
 		f.key = key
 		f.star = star
+		f.unit = def.id
+		f.role = def.role
 		var pic: ShaderMaterial = _picture(def)
 		f.picture = pic != null
 		if f.picture:
@@ -522,7 +555,7 @@ func _set_fig(index: int, def: UnitDef, star: int, enemy: bool, home: Vector3) -
 func _picture(def: UnitDef) -> ShaderMaterial:
 	if not _pictures.has(def.id):
 		var tex: Texture2D = UnitPicture.texture(def)
-		_pictures[def.id] = UnitPicture.material(tex, int(style.get("paint", 0))) if tex != null else null
+		_pictures[def.id] = UnitPicture.material(def.id, tex, int(style.get("paint", 0))) if tex != null else null
 	return _pictures[def.id]
 
 
@@ -600,6 +633,7 @@ func merge_into(slot: int, sources: Array[int]) -> void:
 func start_battle(b: Battle) -> void:
 	_hop = 0.0
 	_felled = 0
+	_queue.clear()
 	_fx.clear()
 	for n: Dictionary in _numbers:
 		n["t"] = 0.0
@@ -608,18 +642,21 @@ func start_battle(b: Battle) -> void:
 		f.dead = false
 		f.fall = 0.0
 		f.pending = false
+		f.swing.stop()
 
 
 func end_battle() -> void:
 	super.end_battle()
+	_queue.clear()
 	_fx.clear()
 	for n: Dictionary in _numbers:
 		n["t"] = 0.0
 	for f: Fig in _figs:
 		f.dead = false
 		f.fall = 0.0
-		f.lunge = 0.0
+		f.swing.stop()
 		f.flash = 0.0
+		f.recoil = 0.0
 		f.pending = false
 
 
@@ -652,55 +689,267 @@ func banner_lost(standing: int) -> void:
 
 
 func add_events(events: Array[Dictionary]) -> void:
-	var calm: bool = Ui.reduce_motion()
-	var cast: Dictionary = {}
+	if Ui.reduce_motion():
+		_show_calm(events)
+		return
+	var struck: Dictionary = {}
 	for e: Dictionary in events:
 		var a: Battle.Fighter = e["from"]
 		var b: Battle.Fighter = e["to"]
 		var fa: Fig = _fig_of(a)
 		var fb: Fig = _fig_of(b)
+		var role: int = a.def.role
 		var heal: bool = bool(e["heal"])
+		var lands: float = UnitFight.lands_after(role)
+		if not struck.has(a):
+			struck[a] = true
+			_strike(fa, fb, role, heal)
+		elif role == UnitDef.Role.PIERCE:
+			lands += UnitFight.PIERCE_DELAY
 		var amount: int = int(round(float(e["amount"])))
-		var first: bool = not cast.has(a)
-		cast[a] = true
 		if heal:
-			fb.flash = 0.7
-			fb.flash_col = Ui.GOOD
-			if not calm:
-				_fx.rise(fb.home + Vector3(0, 0.1, 0), Ui.GOOD, 5)
-			Sfx.play("heal", randf_range(0.95, 1.05))
-			_number(fb, amount, true)
+			_later(lands, _healed.bind(fb, amount))
 			continue
-		if first and not calm:
-			fa.lunge = 1.0
-			fa.dir = (fb.home - fa.home).normalized()
 		var dead_now: bool = not b.alive and not fb.dead
 		if dead_now:
 			fb.dead = true
-		if a.def.role == UnitDef.Role.RANGED and first and not calm:
-			var from: Vector3 = fa.home + Vector3(0, fa.height * 0.7, 0)
-			var to: Vector3 = fb.home + Vector3(0, fb.height * 0.5, 0)
-			if dead_now:
-				fb.pending = true
-			_fx.arrow(from, to, 0.2, _impact.bind(fb, amount, dead_now, b.side, false))
+			fb.pending = true
+		_later(lands, _impact.bind(fb, amount, dead_now, b.side, role, (fb.home - fa.home).normalized()))
+	_read_timers()
+
+
+## Reduce motion: the colours, numbers and falls, all at once and in place.
+func _show_calm(events: Array[Dictionary]) -> void:
+	for e: Dictionary in events:
+		var b: Battle.Fighter = e["to"]
+		var fb: Fig = _fig_of(b)
+		var amount: int = int(round(float(e["amount"])))
+		if bool(e["heal"]):
+			_healed(fb, amount)
 			continue
-		if a.def.role == UnitDef.Role.SPLASH and first and not calm:
-			_fx.ring(fb.home, Color("#ffb04a"), 0.75)
-			_fx.burst(fb.home + Vector3(0, 0.15, 0), Color("#ff8a3a"), 8, 0.9, 0.7, 0.45, 0.04)
-		_impact(fb, amount, dead_now, b.side, true)
+		var dead_now: bool = not b.alive and not fb.dead
+		if dead_now:
+			fb.dead = true
+		_impact(fb, amount, dead_now, b.side, (e["from"] as Battle.Fighter).def.role, Vector3.ZERO)
 
 
-## A hit lands: flash, sparks, number and maybe a fall.
-func _impact(fb: Fig, amount: int, dead_now: bool, side: int, melee: bool) -> void:
+## Looks at how soon each fighter strikes next, so the wind-up ends just as the blow falls.
+func _read_timers() -> void:
+	if battle == null:
+		return
+	for fi: Battle.Fighter in battle.fighters:
+		var f: Fig = _fig_of(fi)
+		var s: UnitFight.Swing = f.swing
+		s.wind_to = 0.0
+		var wind: float = UnitFight.beat(fi.def.role, "wind")
+		if not fi.alive or fi.timer >= wind or battle.result != Battle.Result.RUNNING:
+			continue
+		var to: Battle.Fighter = battle.pick_heal(fi) if fi.def.role == UnitDef.Role.HEALER else null
+		if to == null:
+			to = battle.pick_target(fi)
+		if to == null:
+			continue
+		s.wind_to = clampf(1.0 - (fi.timer - run.war.step * 2.0) / wind, 0.0, 1.0)
+		if s.after < 0.0:
+			_aim(f, _fig_of(to))
+
+
+func _aim(fa: Fig, fb: Fig) -> void:
+	fa.swing.way = fb.home - fa.home
+	if fa != fb:
+		fa.swing.dir = fa.swing.way.normalized()
+
+
+## Runs call after some seconds of the fight, faster when the battle runs faster.
+func _later(seconds: float, call: Callable) -> void:
+	_queue.append({"t": seconds, "call": call})
+
+
+func _run_queue(delta: float) -> void:
+	var due: Array[Dictionary] = []
+	for i: int in range(_queue.size() - 1, -1, -1):
+		_queue[i]["t"] = float(_queue[i]["t"]) - delta
+		if float(_queue[i]["t"]) <= 0.0:
+			due.push_front(_queue[i])
+			_queue.remove_at(i)
+	for e: Dictionary in due:
+		(e["call"] as Callable).call()
+
+
+func _rate() -> float:
+	return maxf(pace / 1.5, 1.0)
+
+
+## Middle of the body, where hits land.
+func _chest(f: Fig) -> Vector3:
+	return f.home + Vector3(0, PLINTH_TOP + 0.42 * _picture_side(f.star), 0) if f.picture else f.home + Vector3(0, f.height * 0.5, 0)
+
+
+## Where the weapon strikes or shoots from right now.
+func _tip(f: Fig, at: Vector2 = Vector2(-1, -1)) -> Vector3:
+	if not f.picture:
+		return _chest(f)
+	return f.node.transform * UnitLife.on_weapon(f.unit, f.pose, at if at.x >= 0.0 else UnitLife.tip(f.unit)) - _camera.basis.z * _look.picture_push
+
+
+## The blow falls: the body strikes and the weapon's own effects are set up.
+func _strike(fa: Fig, fb: Fig, role: int, heal: bool) -> void:
+	_aim(fa, fb)
+	fa.swing.after = 0.0
+	fa.swing.wind = maxf(fa.swing.wind, 0.6)
+	var strike: float = UnitFight.beat(role, "strike")
+	match role:
+		UnitDef.Role.TANK:
+			_later(strike, _bash_lands.bind(fa, fb))
+		UnitDef.Role.PIERCE:
+			_later(strike * 0.6, _thrust.bind(fa, fb))
+		UnitDef.Role.RANGED:
+			_loose(fa, fb)
+		UnitDef.Role.SPLASH:
+			_later(strike, _throw_fire.bind(fa, fb))
+			_later(UnitFight.lands_after(role), _explode.bind(fb))
+		UnitDef.Role.HEALER:
+			_later(strike, _send_light.bind(fa, fb, heal))
+		UnitDef.Role.ASSASSIN:
+			_vanish(fa)
+			_later(strike, _cut_twice.bind(fa, fb))
+
+
+## Shield bash: a wave of air, sparks and dust, and the target staggers.
+func _bash_lands(fa: Fig, fb: Fig) -> void:
+	var at: Vector3 = fa.home + fa.swing.dir * (UnitFight.step_in(fa.swing.way, _look.bash_reach) + 0.65) + Vector3(0, 0.38, 0)
+	var way: float = _screen_angle(fa.swing.dir)
+	_fx.glow(at, 0.26, Color(STEEL_LIGHT, 0.9), 0.14)
+	_fx.cut(at - fa.swing.dir * 0.3, way, 0.5, Color(STEEL_LIGHT, 0.85), 0.2, 0.0)
+	_fx.shards(at, fa.swing.dir, SPARK, 6, 0.5)
+	_fx.burst(fb.home + Vector3(0, 0.05, 0), DUST, 5, 0.6, 0.25, 0.4, 0.05, 0.3)
+	fb.recoil_power = 1.7
+	_clock.add_trauma(0.06)
+	Sfx.play("bash", randf_range(0.92, 1.08))
+
+
+## Spear thrust: one long line through the target and out behind it.
+func _thrust(fa: Fig, fb: Fig) -> void:
+	var from: Vector3 = _chest(fa) + fa.swing.dir * (UnitFight.step_in(fa.swing.way, _look.lunge_reach) - 0.1)
+	var to: Vector3 = _chest(fb) + fa.swing.dir * 0.75
+	_fx.streak(from, to, 0.15, Color(SPARK, 0.9), 0.2)
+	_fx.streak(from, to, 0.06, Color.WHITE, 0.16)
+	_later(UnitFight.beat(UnitDef.Role.PIERCE, "strike") * 0.4, _fx.shards.bind(_chest(fb), fa.swing.dir, Color.WHITE, 4, 0.4))
+	Sfx.play("thrust", randf_range(0.95, 1.1))
+
+
+## Bow shot: the string snaps back and the arrow stays in the target for a moment.
+func _loose(fa: Fig, fb: Fig) -> void:
+	var flight: float = UnitFight.beat(UnitDef.Role.RANGED, "flight")
+	var from: Vector3 = _tip(fa)
+	var to: Vector3 = _chest(fb)
+	_fx.arrow(from, to, flight / _rate())
+	_fx.glow(from, 0.13, Color(1, 1, 1, 0.7), 0.1)
+	_later(UnitFight.lands_after(UnitDef.Role.RANGED), _arrow_lands.bind(fb, (to - from).normalized()))
+	Sfx.play("bow", randf_range(0.95, 1.08))
+
+
+func _arrow_lands(fb: Fig, dir: Vector3) -> void:
+	var at: Vector3 = _chest(fb)
+	if not fb.dead:
+		_fx.stick(at - dir * 0.06, dir, 0.4 / _rate())
+	_fx.shards(at, -dir, Color(DUST, 0.95), 3, 0.28)
+
+
+func _throw_fire(fa: Fig, fb: Fig) -> void:
+	var from: Vector3 = _tip(fa)
+	_fx.glow(from, 0.3, Color(FIRE_CORE, 0.9), 0.14)
+	_fx.ball(from, _chest(fb), UnitFight.beat(UnitDef.Role.SPLASH, "flight") / _rate(), 0.13, FIRE, FIRE_CORE)
+	Sfx.play("cast", randf_range(0.92, 1.05))
+
+
+## Fireball: a short white flash, a ball of fire, then embers and smoke that linger.
+func _explode(fb: Fig) -> void:
+	var at: Vector3 = _chest(fb)
+	_fx.glow(at, 0.7, Color(FIRE, 0.85), 0.3)
+	_fx.glow(at, 0.42, FIRE_CORE, 0.2)
+	_fx.glow(at, 0.24, Color.WHITE, 0.1)
+	_fx.ring(fb.home, Color(FIRE_CORE, 0.6), 0.72, 0.26)
+	_fx.shards(at, Vector3.UP, FIRE_CORE, 5, 0.55)
+	_fx.burst(at, FIRE, 8, 0.9, 0.9, 0.55, 0.045, 0.6)
+	_later(0.1, _fx.smoke.bind(at + Vector3(0, 0.15, 0), Color(0.2, 0.17, 0.2, 0.4), 3, 0.2))
+	_clock.add_trauma(0.08)
+	Sfx.play("blast", randf_range(0.9, 1.05))
+
+
+func _send_light(fa: Fig, fb: Fig, heal: bool) -> void:
+	var from: Vector3 = _tip(fa)
+	var col: Color = LEAF if heal else LEAF_DARK
+	_fx.glow(from, 0.26, Color(col, 0.8), 0.18)
+	_fx.ball(from, _chest(fb), UnitFight.beat(UnitDef.Role.HEALER, "flight") / _rate(), 0.09, col, Color("#f4ffe0"), 0.45 if heal else 0.15)
+	if not heal:
+		_later(UnitFight.beat(UnitDef.Role.HEALER, "flight"), _fx.shards.bind(_chest(fb), Vector3.UP, LEAF, 4, 0.35))
+
+
+func _vanish(fa: Fig) -> void:
+	_fx.smoke(fa.home + Vector3(0, 0.2, 0), Color(SHADOW, 0.6), 4, 0.24)
+	Sfx.play("vanish", randf_range(0.95, 1.08))
+
+
+## Two crossed cuts beside the target, then smoke where the shade comes back.
+func _cut_twice(fa: Fig, fb: Fig) -> void:
+	var at: Vector3 = _chest(fb)
+	var stand: Vector3 = fb.home + UnitFight.beside(fa.swing.way) + Vector3(0, 0.2, 0)
+	_fx.streak(fa.home + Vector3(0, 0.3, 0), stand, 0.16, Color(SHADOW, 0.55), 0.18)
+	_fx.smoke(stand, Color(SHADOW, 0.5), 2, 0.2)
+	_one_cut(at, 0.8)
+	_later(UnitFight.SECOND_CUT, _one_cut.bind(at, PI - 0.8))
+	_later(UnitFight.SECOND_CUT, _flinch.bind(fb))
+	_later(UnitFight.beat(UnitDef.Role.ASSASSIN, "hold"), _fx.smoke.bind(fa.home + Vector3(0, 0.2, 0), Color(SHADOW, 0.4), 3, 0.2))
+
+
+func _one_cut(at: Vector3, angle: float) -> void:
+	var d: Vector3 = _camera.basis.x * cos(angle) + _camera.basis.y * sin(angle)
+	_fx.cut(at - d * 0.22, angle, 0.52, Color(CUT, 0.95), 0.18, 1.3)
+	_fx.cut(at - d * 0.18, angle, 0.42, Color.WHITE, 0.12, 1.3)
+	_fx.shards(at, d, CUT, 2, 0.4)
+	Sfx.play("cut", randf_range(0.95, 1.15))
+
+
+func _flinch(fb: Fig) -> void:
+	fb.recoil = 1.0
+	fb.flash = maxf(fb.flash, 0.7)
+
+
+func _screen_angle(dir: Vector3) -> float:
+	return atan2(dir.dot(_camera.basis.y), dir.dot(_camera.basis.x))
+
+
+func _healed(fb: Fig, amount: int) -> void:
+	fb.flash = 0.7
+	fb.flash_col = Ui.GOOD
+	if not Ui.reduce_motion():
+		_fx.rise(fb.home + Vector3(0, 0.1, 0), LEAF, 6)
+		_fx.ring(fb.home, Color(LEAF, 0.9), 0.55, 0.4)
+		_fx.glow(_chest(fb), 0.4, Color(LEAF, 0.45), 0.35)
+	Sfx.play("heal", randf_range(0.95, 1.05))
+	_number(fb, amount, true)
+
+
+## A hit lands: flash, stagger, number and maybe a fall. dir points away from the attacker.
+func _impact(fb: Fig, amount: int, dead_now: bool, side: int, role: int, dir: Vector3) -> void:
 	fb.flash = 1.0
 	fb.flash_col = Color.WHITE
+	if not Ui.reduce_motion():
+		fb.recoil = 1.0
+		fb.recoil_dir = dir
+		if role != UnitDef.Role.TANK:
+			fb.recoil_power = 1.0
+		if fb.picture and fb.role == UnitDef.Role.TANK:
+			# Takes it on the shield.
+			fb.guard = 1.0
+			_fx.shards(_tip(fb), -dir, SPARK, 3, 0.32)
 	Sfx.play("hit", randf_range(0.92, 1.08))
-	if not Ui.reduce_motion() and melee:
-		_fx.burst(fb.home + Vector3(0, fb.height * 0.5, 0), Color("#f2f2f6"), 3, 0.7, 0.5, 0.25, 0.03)
 	_number(fb, amount, false)
 	if dead_now:
 		fb.pending = false
 		fb.fall = 1.0
+		fb.swing.stop()
 		Sfx.play("fall", Sfx.chain_pitch(_felled) if side == 1 else 0.9)
 		if side == 1:
 			_felled += 1
@@ -709,6 +958,29 @@ func _impact(fb: Fig, amount: int, dead_now: bool, side: int, melee: bool) -> vo
 		_clock.add_trauma(0.25)
 		if not Ui.reduce_motion():
 			_fx.burst(fb.home + Vector3(0, 0.08, 0), Color("#c9c4d6"), 6, 0.5, 0.3, 0.5, 0.05, 0.3)
+
+
+## Things in the hand while a fighter winds up: the drawn arrow, the growing orb.
+func _hold_weapon(f: Fig) -> void:
+	var w: float = f.swing.wind
+	if f.swing.after >= 0.0 or w < 0.12 or not f.picture:
+		return
+	match f.role:
+		UnitDef.Role.RANGED:
+			var hand: Vector3 = _tip(f)
+			var pull: float = 0.04 + 0.2 * w
+			var nock: Vector3 = hand - f.swing.dir * pull
+			for end: Vector2 in [Vector2(0.255, 0.285), Vector2(0.345, 0.825)]:
+				_fx.hold_streak(nock, _tip(f, end), 0.02, Color(1, 1, 1, 0.9))
+			_fx.hold_arrow(nock + f.swing.dir * 0.17, f.swing.dir)
+		UnitDef.Role.SPLASH:
+			var at: Vector3 = _tip(f)
+			_fx.hold_glow(at, 0.1 + 0.2 * w + 0.02 * sin(_time * 40.0), Color(FIRE, 0.55 * w))
+			_fx.hold_glow(at, 0.06 + 0.09 * w, Color(FIRE_CORE, 0.9 * w))
+		UnitDef.Role.HEALER:
+			_fx.hold_glow(_tip(f), 0.1 + 0.16 * w, Color(LEAF, 0.6 * w))
+		UnitDef.Role.ASSASSIN:
+			_fx.hold_glow(f.home + Vector3(0, 0.12, 0), 0.32 * w, Color(SHADOW, 0.35 * w))
 
 
 func _number(fb: Fig, amount: int, heal: bool) -> void:
@@ -770,6 +1042,9 @@ func _process(delta: float) -> void:
 			if not fi.alive and not fg.dead:
 				fg.dead = true
 				fg.fall = 0.0
+	_acts = move_toward(_acts, 0.0 if battle != null else 1.0, d / 0.25)
+	_follow_drag(delta)
+	_run_queue(d * _rate())
 	var shadow_mm: MultiMesh = _shadows.multimesh
 	var ns: int = 0
 	for pl: MultiMeshInstance3D in _plinths:
@@ -789,9 +1064,18 @@ func _process(delta: float) -> void:
 		# Turn of a picture in its own plane, and how solid it is.
 		var tilt: float = 0.0
 		var solid: float = 1.0
+		var pose: UnitLife.Pose = f.pose
+		UnitLife.stand(pose, _time, i, _look, 0.0 if calm else _idle, _acts)
+		if f.greet > 0.0 and not calm:
+			pose.act = UnitLife.act_curve(1.0 - f.greet)
 		if i == _drag_slot:
 			pos = to_world(_drag_pos - Vector2(0, LIFT), DRAG_HEIGHT)
 			sc = Vector3(1.08, 1.08, 1.08)
+			if not calm:
+				# Hangs from the finger and swings behind it.
+				tilt = _swing
+				pose.act = 0.0
+				pose.head.z += _swing * 0.6
 		elif i == _press_slot and _drag_slot < 0 and battle == null:
 			pos.y += 0.06
 			sc = Vector3(1.04, 0.94, 1.04)
@@ -807,24 +1091,36 @@ func _process(delta: float) -> void:
 			pos.y += (1.0 - _ease_out_bounce(t)) * 0.6 if not calm else 0.0
 		if f.pop > 0.0 and f.pop_delay <= 0.0 and not calm:
 			sc = merge_scale(1.0 - f.pop, _look.merge_squash)
-		if f.flash > 0.0 and not calm and f.lunge <= 0.0 and not f.dead:
+			# The merged unit jumps for joy with its weapon up.
+			pos.y += sin((1.0 - f.pop) * PI) * _look.merge_hop
+			pose.act = sin(minf((1.0 - f.pop) * 1.4, 1.0) * PI)
+		if f.flash > 0.0 and not calm and not f.swing.active() and not f.dead:
 			var k: float = f.flash * _look.hit_squash
 			sc = Vector3(1.0 + k, 1.0 - k, 1.0 + k)
-		if f.lunge > 0.0:
-			var push: float = lunge_curve(1.0 - f.lunge)
-			var k: float = maxf(push, 0.0)
-			pos += f.dir * (_look.lunge_reach * k + _look.lunge_windup * minf(push, 0.0))
-			pos.y += 0.05 * k
-			tilt = -f.dir.x * _look.lunge_tilt * push
-			sc = Vector3(1.0 - 0.06 * k, 1.0 + 0.1 * k, 1.0 - 0.06 * k)
+		if f.swing.active() and not calm:
+			UnitFight.apply(f.swing, f.role, pose, _look)
+			pos += f.swing.pos
+			sc *= f.swing.scale
+			tilt += f.swing.tilt
+			solid *= f.swing.solid
+		f.moved = Vector3.ZERO if f.swing.away or not f.swing.active() or calm else f.swing.pos
+		if f.recoil > 0.0 and not calm:
+			var k: float = f.recoil * f.recoil
+			pos += f.recoil_dir * _look.recoil_reach * f.recoil_power * k
+			pose.head.z += _look.recoil_turn * k * (1.0 if i % 2 == 0 else -1.0)
+			pose.head.y -= 0.02 * k
+			pose.lean += f.recoil_dir.x * 0.08 * k
+			pose.blink = maxf(pose.blink, minf(f.recoil * 3.0, 1.0))
 		if _hop > 0.0 and i < ENEMY_BASE and not f.dead and battle != null:
 			var h: float = absf(sin(_hop * PI * 2.0))
 			pos.y += h * 0.12
 			sc = Vector3(1.0 - 0.05 * h, 1.0 + 0.08 * h, 1.0 - 0.05 * h)
+			pose.act = h
 		if _idle > 0.0 and not calm and f.drop <= 0.0 and f.pop <= 0.0 and not f.dead:
 			sc.y *= 1.0 + _look.idle_amount * _idle * sin(_time * 2.2 + float(i) * 1.7)
 		if f.dead:
 			var k: float = 1.0 - f.fall
+			pose.blink = 0.0 if f.pending else 1.0
 			if f.picture:
 				# A flat picture tips over sideways; tipped back it would look paper-thin.
 				tilt = (0.0 if calm else k * _look.fall_tilt) * (1.0 if i % 2 == 0 else -1.0)
@@ -834,12 +1130,21 @@ func _process(delta: float) -> void:
 				pos.y -= k * 0.05
 			# A figure can't fade in this renderer, so it shrinks away at the end of the fall.
 			sc *= maxf(1.0 - smoothstep(0.55, 1.0, k), 0.01)
+		if f.guard > 0.0 and not calm and not f.dead:
+			pose.act = maxf(pose.act, 1.4 * sin(f.guard * PI * 0.5))
 		if i == selected and battle == null:
 			pos.y += 0.06
 		if f.picture:
+			if pose.act != 0.0:
+				pose.lean += UnitLife.part(f.unit, "lean") * pose.act
+				pose.head.y -= UnitLife.part(f.unit, "nod") * pose.act
+				sc.y *= 1.0 + UnitLife.part(f.unit, "hop") * pose.act
 			f.node.transform = _picture_at(f, pos, sc, tilt)
+			_show_pose(f)
+			if battle != null and not f.dead and not calm:
+				_hold_weapon(f)
 			_set_solid(f, solid)
-			_add_plinth(f, i >= ENEMY_BASE, pos, f.fall if f.dead else 1.0)
+			_add_plinth(f, i >= ENEMY_BASE, f.home if f.swing.away else pos, f.fall if f.dead else 1.0)
 		else:
 			f.node.transform = Transform3D(basis.scaled(sc), pos)
 		_show_glow(f)
@@ -883,6 +1188,34 @@ func _picture_at(f: Fig, pos: Vector3, sc: Vector3, tilt: float) -> Transform3D:
 	return Transform3D(look * Basis(Vector3.BACK, tilt) * Basis.from_scale(sc * side), at)
 
 
+## Sends the pose to the shader, only when it changed.
+func _show_pose(f: Fig) -> void:
+	var body: Color = f.pose.body()
+	var head: Color = f.pose.head_color()
+	if body != f.shown_body:
+		f.shown_body = body
+		f.node.set_instance_shader_parameter("pose", body)
+	if head != f.shown_head:
+		f.shown_head = head
+		f.node.set_instance_shader_parameter("head", head)
+
+
+## A dragged unit swings behind the finger, and a picked one answers with its act.
+func _follow_drag(delta: float) -> void:
+	var speed: float = 0.0
+	if _drag_slot >= 0:
+		if not is_nan(_drag_x):
+			speed = (_drag_pos.x - _drag_x) / maxf(delta, 0.001) / cell()
+		_drag_x = _drag_pos.x
+	else:
+		_drag_x = NAN
+	_swing = lerpf(_swing, clampf(speed * 0.06, -1.0, 1.0) * _look.drag_swing, 1.0 - exp(-delta * 12.0))
+	if selected != _greeted:
+		_greeted = selected
+		if selected >= 0 and selected < _figs.size() and battle == null:
+			_figs[selected].greet = 1.0
+
+
 func _add_plinth(f: Fig, enemy: bool, pos: Vector3, amount: float) -> void:
 	var mm: MultiMesh = _plinths[clampi(f.star, 1, 3) - 1 + (3 if enemy else 0)].multimesh
 	var n: int = mm.visible_instance_count
@@ -908,13 +1241,6 @@ func _set_solid(f: Fig, solid: float) -> void:
 		f.node.set_instance_shader_parameter("solid", solid)
 
 
-## Strike over t from 0 to 1: leans back a little below 0, then darts to 1 and returns.
-static func lunge_curve(t: float) -> float:
-	if t < 0.3:
-		return -sin(t / 0.3 * PI)
-	return sin((t - 0.3) / 0.7 * PI)
-
-
 func _tick_fig(f: Fig, delta: float) -> void:
 	var was_dropping: bool = f.drop > 0.0
 	f.drop = maxf(0.0, f.drop - delta / 0.32)
@@ -938,7 +1264,10 @@ func _tick_fig(f: Fig, delta: float) -> void:
 		f.pop = maxf(0.0, f.pop - delta / _look.merge_time)
 		f.glow = maxf(0.0, f.glow - delta / _look.rally_time)
 	f.back = maxf(0.0, f.back - delta / Ui.BASE)
-	f.lunge = maxf(0.0, f.lunge - delta / (Ui.FAST * 2.0))
+	f.guard = maxf(0.0, f.guard - delta / 0.3)
+	UnitFight.advance(f.swing, f.role, delta * _rate())
+	f.recoil = maxf(0.0, f.recoil - delta / _look.recoil_time)
+	f.greet = maxf(0.0, f.greet - delta / UnitLife.ACT_TIME)
 	f.flash = maxf(0.0, f.flash - delta / (Ui.FAST * 1.5))
 	if f.dead and f.fall > 0.0:
 		f.fall = maxf(0.0, f.fall - delta / Ui.SLOW)
@@ -1063,7 +1392,7 @@ func _draw_overlay() -> void:
 			var fg: Fig = _fig_of(fi)
 			var top: Vector2 = to_screen(fg.home + Vector3(0, fg.height + 0.08, 0))
 			if fg.picture:
-				top = to_screen(fg.home) + Vector2(0, 16.0 - _cell * BAR_RISE)
+				top = to_screen(fg.home + fg.moved) + Vector2(0, 16.0 - _cell * BAR_RISE)
 			var bar: Rect2 = Rect2(top + Vector2(-_cell * 0.34, -16), Vector2(_cell * 0.68, 14))
 			_overlay.draw_style_box(_bar_back, bar.grow(4))
 			var full: float = clampf(fi.hp / fi.max_hp, 0.0, 1.0)

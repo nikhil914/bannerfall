@@ -446,6 +446,7 @@ func _process(delta: float) -> void:
 	if _state != "battle":
 		return
 	_acc += delta * SPEEDS[_speed]
+	_field.pace = SPEEDS[_speed]
 	while _acc >= run.war.step and _battle.result == Battle.Result.RUNNING:
 		_acc -= run.war.step
 		_battle.step()

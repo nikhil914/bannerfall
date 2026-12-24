@@ -24,6 +24,17 @@ const TONES: Dictionary = {
 	"banner": [440.0, 700.0, 0.25],
 	"tear": [420.0, 110.0, 0.4],
 }
+## Weapon sounds made of filtered noise over a body tone:
+## [filter start 0..1, filter end 0..1, body start Hz, body end Hz, body share, seconds].
+const NOISES: Dictionary = {
+	"bash": [0.5, 0.05, 210.0, 90.0, 0.6, 0.16],
+	"thrust": [0.1, 0.6, 300.0, 200.0, 0.1, 0.11],
+	"bow": [0.7, 0.15, 240.0, 130.0, 0.45, 0.13],
+	"cut": [0.25, 0.9, 1900.0, 1300.0, 0.08, 0.1],
+	"cast": [0.05, 0.4, 180.0, 420.0, 0.2, 0.2],
+	"blast": [0.4, 0.02, 120.0, 45.0, 0.5, 0.36],
+	"vanish": [0.5, 0.05, 500.0, 160.0, 0.15, 0.16],
+}
 ## The same tone never restarts sooner than this.
 const MIN_GAP_MS: int = 60
 const HAPTIC_MS: int = 25
@@ -47,6 +58,8 @@ func _ready() -> void:
 	for key: String in TONES:
 		var t: Array = TONES[key]
 		_streams[key] = _make_tone(float(t[0]), float(t[1]), float(t[2]))
+	for key: String in NOISES:
+		_streams[key] = _make_noise(NOISES[key])
 	for i: int in PLAYERS:
 		var p: AudioStreamPlayer = AudioStreamPlayer.new()
 		p.volume_db = VOLUME_DB
@@ -93,6 +106,24 @@ func buzz(ms: int = HAPTIC_MS) -> void:
 		Input.vibrate_handheld(mini(ms, MAX_PULSE_MS))
 
 
+func _make_noise(def: Array) -> AudioStreamWAV:
+	var count: int = int(MIX_RATE * float(def[5]))
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(count * 2)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 7
+	var phase: float = 0.0
+	var low: float = 0.0
+	for i: int in count:
+		var k: float = float(i) / float(count)
+		low = lerpf(low, rng.randf_range(-1.0, 1.0), lerpf(float(def[0]), float(def[1]), k))
+		phase += TAU * lerpf(float(def[2]), float(def[3]), k) / MIX_RATE
+		var env: float = minf(1.0, k * 30.0) * pow(1.0 - k, 1.6)
+		var s: float = (low * (1.0 - float(def[4])) * 1.3 + sin(phase) * float(def[4])) * env
+		bytes.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 30000.0))
+	return _wav(bytes)
+
+
 func _make_tone(from_hz: float, to_hz: float, seconds: float) -> AudioStreamWAV:
 	var count: int = int(MIX_RATE * seconds)
 	var bytes: PackedByteArray = PackedByteArray()
@@ -109,6 +140,10 @@ func _make_tone(from_hz: float, to_hz: float, seconds: float) -> AudioStreamWAV:
 		if t_ms < 8.0:
 			s += randf_range(-1.0, 1.0) * 0.22 * (1.0 - t_ms / 8.0)
 		bytes.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32000.0))
+	return _wav(bytes)
+
+
+static func _wav(bytes: PackedByteArray) -> AudioStreamWAV:
 	var wav: AudioStreamWAV = AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = MIX_RATE

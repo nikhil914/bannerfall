@@ -42,10 +42,19 @@ func test_bust_keeps_the_shape_of_its_rect() -> void:
 
 
 func test_strike_leans_back_first() -> void:
-	assert_almost_eq(WarStage3D.lunge_curve(0.0), 0.0, 0.001)
-	assert_lt(WarStage3D.lunge_curve(0.15), -0.9)
-	assert_gt(WarStage3D.lunge_curve(0.65), 0.95)
-	assert_almost_eq(WarStage3D.lunge_curve(1.0), 0.0, 0.001)
+	var s: UnitFight.Swing = UnitFight.Swing.new()
+	var p: UnitLife.Pose = UnitLife.Pose.new()
+	s.dir = Vector3.FORWARD
+	s.wind = 1.0
+	UnitFight.apply(s, UnitDef.Role.PIERCE, p, Quality.visuals())
+	assert_gt(s.pos.z, 0.0, "leans away from the target")
+	assert_lt(p.act, 0.0, "pulls the spear back")
+	s.wind = 0.0
+	s.after = UnitFight.beat(UnitDef.Role.PIERCE, "strike")
+	p.clear()
+	UnitFight.apply(s, UnitDef.Role.PIERCE, p, Quality.visuals())
+	assert_lt(s.pos.z, -0.2, "strikes at the target")
+	assert_gt(p.act, 1.0)
 
 
 func _stage(run: WarRun) -> WarStage3D:
