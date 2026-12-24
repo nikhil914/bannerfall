@@ -2,7 +2,7 @@
 
 Simplified auto-battler. Draft a small warband, place it on a 2 x 4 field and watch it fight. Three copies of a unit merge into a stronger one. Survive ten rounds.
 
-Current version: 1.3.0, with a 3D tabletop field (or the flat Simple board), daily goals, a forgiving daily streak and looks earned by play.
+Current version: 1.3.1, with a 3D tabletop field (or the flat Simple board), daily goals, a forgiving daily streak and looks earned by play.
 
 Offline, no ads, no data collection. Android only, portrait. Package `com.redbrickdev.bannerfall`.
 
