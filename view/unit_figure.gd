@@ -11,6 +11,7 @@ const STEEL: Color = Color("#c3cddd")
 const INK: Color = Color("#1b1d27")
 const STUD: Color = Color("#ffcc4d")
 const BASE_R: float = 0.36
+const HEX_R: float = 0.39
 const HEAD_R: float = 0.135
 ## Yours turn a little to the side, so shield, bow and staff show past their backs.
 const ALLY_TURN: float = -0.55
@@ -33,8 +34,6 @@ static func scale_for(star: int) -> float:
 
 static func build(def: UnitDef, star: int, enemy: bool, style: Dictionary) -> ArrayMesh:
 	var b: MeshKit.Builder = MeshKit.Builder.new()
-	var team: Color = style.get("enemy", Ui.ENEMY) if enemy else style.get("ally", Ui.ALLY)
-	var rim: Color = style.get("rim", INK)
 	var paint: float = float(style.get("paint", 0.0))
 	var body_col: Color = Looks.paint(def.colour, paint)
 	var dark: Color = body_col.darkened(0.3)
@@ -43,17 +42,7 @@ static func build(def: UnitDef, star: int, enemy: bool, style: Dictionary) -> Ar
 	var face: Transform3D = Transform3D(Basis(Vector3.UP, PI) if enemy else Basis(Vector3.UP, ALLY_TURN), Vector3.ZERO)
 	var body_s: float = s * 1.2
 	var root: Transform3D = face * Transform3D(Basis().scaled(Vector3(body_s, body_s, body_s)), Vector3.ZERO)
-	MeshKit.chamfer_cylinder(b, Transform3D.IDENTITY, BASE_R, 0.05, 0.015, rim, 20)
-	MeshKit.chamfer_cylinder(b, Transform3D(Basis(), Vector3(0, 0.02, 0)), BASE_R - 0.035, 0.07, 0.025, team.darkened(0.15), 20, team)
-	var pattern: String = str(style.get("base_pattern", ""))
-	if pattern == "ring":
-		MeshKit.ring(b, Transform3D(Basis(), Vector3(0, 0.092, 0)), BASE_R * 0.62, BASE_R * 0.74, rim.lerp(team, 0.35), 24)
-	elif pattern == "gold":
-		MeshKit.ring(b, Transform3D(Basis(), Vector3(0, 0.092, 0)), BASE_R * 0.8, BASE_R - 0.04, STUD, 24)
-	# Studs face the camera on both sides.
-	for i: int in star:
-		var x: float = (float(i) - float(star - 1) * 0.5) * 0.115
-		MeshKit.sphere(b, Transform3D(Basis(), Vector3(x, 0.08, 0.27)), 0.046, STUD, 8, 4)
+	_plinth(b, star, enemy, style)
 	var feet: float = 0.07 / 1.2
 	var floor_at: Transform3D = root * Transform3D(Basis(), Vector3(0, feet, 0))
 	var head_y: float = 0.42
@@ -129,6 +118,36 @@ static func build(def: UnitDef, star: int, enemy: bool, style: Dictionary) -> Ar
 	if star >= 3:
 		MeshKit.chamfer_cylinder(b, root * Transform3D(Basis(), Vector3(0, 0.27, 0)), 0.165, 0.035, 0.014, STUD, 18)
 	return b.commit()
+
+
+## Base of a unit without the figure, for units drawn as a picture.
+static func plinth(star: int, enemy: bool, style: Dictionary) -> ArrayMesh:
+	var key: String = "plinth:%d:%d:%s" % [star, int(enemy), str(style.get("key", ""))]
+	return MeshKit.cached(key, func() -> ArrayMesh:
+		var b: MeshKit.Builder = MeshKit.Builder.new()
+		_plinth(b, star, enemy, style)
+		return b.commit())
+
+
+## Yours are round and enemies six-sided, so the sides differ by shape as well as colour.
+static func _plinth(b: MeshKit.Builder, star: int, enemy: bool, style: Dictionary) -> void:
+	var team: Color = style.get("enemy", Ui.ENEMY) if enemy else style.get("ally", Ui.ALLY)
+	var rim: Color = style.get("rim", INK)
+	var sides: int = 6 if enemy else 24
+	var r: float = HEX_R if enemy else BASE_R
+	MeshKit.chamfer_cylinder(b, Transform3D.IDENTITY, r, 0.05, 0.015, rim, sides)
+	MeshKit.chamfer_cylinder(b, Transform3D(Basis(), Vector3(0, 0.02, 0)), r - 0.035, 0.07, 0.025, team.darkened(0.15), sides, team)
+	var pattern: String = str(style.get("base_pattern", ""))
+	if star >= 3:
+		MeshKit.ring(b, Transform3D(Basis(), Vector3(0, 0.0915, 0)), r - 0.095, r - 0.062, STUD, sides)
+	if pattern == "ring":
+		MeshKit.ring(b, Transform3D(Basis(), Vector3(0, 0.092, 0)), r * 0.62, r * 0.74, rim.lerp(team, 0.35), sides)
+	elif pattern == "gold":
+		MeshKit.ring(b, Transform3D(Basis(), Vector3(0, 0.092, 0)), r * 0.8, r - 0.04, STUD, sides)
+	# Studs face the camera on both sides.
+	for i: int in star:
+		var x: float = (float(i) - float(star - 1) * 0.5) * 0.115
+		MeshKit.sphere(b, Transform3D(Basis(), Vector3(x, 0.08, 0.27)), 0.046, STUD, 8, 4)
 
 
 ## Head, face and hands. reach is how far the hands sit from the middle.

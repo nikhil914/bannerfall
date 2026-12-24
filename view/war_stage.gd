@@ -40,6 +40,8 @@ var _drag_slot: int = -1
 var _drag_pos: Vector2 = Vector2.ZERO
 var _hover: int = -1
 var _over_sell: bool = false
+## Place a tapped move started from, while it is being carried out. -1 for a dragged one.
+var _moved_from: int = -1
 var _access_own: Array[Button] = []
 var _access_enemy: Array[Button] = []
 
@@ -259,7 +261,9 @@ func _activate(s: int) -> void:
 	else:
 		var from: int = selected
 		_set_selected(-1)
+		_moved_from = from
 		move_requested.emit(from, s)
+		_moved_from = -1
 
 
 func _set_selected(s: int) -> void:

@@ -48,7 +48,8 @@ All paths are relative to the repository root.
 | `main.tscn`, `main.gd` | Entry scene. `main.gd` extends `Shell` (`kit/shell.gd`) and plugs in the title, levels and game view |
 | `rules/` | Game rules, no Node dependencies: `banner_def.gd` (BannerDef), `battle.gd` (Battle), `piece.gd` (Piece), `unit_def.gd` (UnitDef), `war_def.gd` (WarDef), `war_run.gd` (WarRun) |
 | `app/` | App state with no Nodes: `run_record.gd` (saved run log), `records.gd`, `daily.gd`, `streak.gd`, `daily_goals.gd`, `collection.gd` and `looks.gd` (looks and their unlocks), `codex.gd`, `history.gd`, `achievements.gd`, `progress.gd` (turns play events into all of these), `quality.gd` and `quality_watch.gd` (graphics levels), `effects_clock.gd` (hit stop and shake), `strings.gd` |
-| `view/` | Thin views: `war_view.gd` (one war), `war_stage.gd` (field layout, input, screen reader buttons), `war_stage_2d.gd` (flat field, the Simple board), `war_stage_3d.gd` (3D field), `mesh_kit.gd`, `unit_figure.gd`, `stage_fx.gd` (pooled effects), `title_hero.gd`, `look_swatch.gd`, `unit_art.gd` |
+| `assets/units/` | One 512x512 transparent PNG per unit, named by unit id |
+| `view/` | Thin views: `war_view.gd` (one war), `war_stage.gd` (field layout, input, screen reader buttons), `war_stage_2d.gd` (flat field, the Simple board), `war_stage_3d.gd` (3D field), `mesh_kit.gd`, `unit_picture.gd` (unit pictures), `unit_figure.gd` (plinths and spare figures), `stage_fx.gd` (pooled effects), `title_hero.gd`, `look_swatch.gd`, `unit_art.gd` |
 | `data/` | Balance: `war.tres` (WarDef). Look and feel of the 3D field: `visuals.tres` (VisualDef). Both written by `tools/make_data.gd`; with `-- visuals` it writes only the second |
 | `tools/` | `make_data.gd` regenerates the balance data. Run with `godot --headless --path . -s res://tools/make_data.gd`. The tuning tables live at the top of that script. `test.sh`, `build_apk.sh` and `shot.sh` (+ `shot.gd`) run the tests, export the APK and take screenshots |
 | `tests/unit/` | GUT tests: `test_battle.gd` (11 tests), `test_war_run.gd` (13 tests) |
@@ -117,10 +118,19 @@ Google Play: listing text, declarations, graphics and the step-by-step checklist
 - Juice goes through `WarStage` hooks (`merge_into`, `rally`, `add_events`, `celebrate`). Reduce motion keeps the colour cues and drops squash, bob, particles and shake.
 - The war screen is the field plus a dock at the bottom edge. `Ui.safe_insets()` gives cutouts and system bars in canvas px; `tools/shot.sh out.png 0 safe:110:60` tries them on a desktop.
 
+### Unit pictures
+
+- Each unit is one picture that faces the camera, on a real 3D plinth: round and blue for you, six-sided and red for the enemy, with one to three gold studs for stars. Shop cards and the unit card show the top of the same picture. The Simple board keeps its emblem tokens.
+- To add a unit, save `assets/units/<unit_id>.png`: 512x512, transparent, feet at y 448, top of the head near y 72, one clay style and light from the top left. Import it lossless with mipmaps. A unit without a picture falls back to its built figure in `unit_figure.gd`.
+- `view/shaders/unit_sprite.gdshader` is unshaded and uses the depth prepass for alpha, which keeps edges smooth and sorting right. Hit flash is the instance uniform `glow`; the bright and bronze paints are the uniform `paint`.
+- Plinths are drawn in batches by side and star count. The picture is moved towards the camera (`picture_push`) so the plinth never cuts the feet.
+- Size, shadow, hop, lunge and fall settings are in `app/visual_def.gd`, apart from the balance data.
+- `tests/unit/test_unit_pictures.gd` checks the files, the feet and star positions and the merge slide.
+
 | `tools/perf.sh` | Draw calls | Triangles |
 |---|---|---|
-| Biggest board, High | 41 | 45,754 |
-| Busiest moment, High | 82 | 64,178 |
+| Biggest board, High | 35 | 21,742 |
+| Busiest moment, High | 68 | 27,898 |
 | Busiest moment, Medium | 61 | 34,394 |
 
 ## Save keys
