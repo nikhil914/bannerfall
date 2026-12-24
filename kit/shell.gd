@@ -3,7 +3,8 @@ extends Control
 ## Base main scene: home, settings, game host, bottom sheets, toasts and back handling.
 ## The app extends this and overrides the hooks in the first block.
 
-const TOP_SAFE: int = 72
+## Least space above the top bar, also on phones without a cutout.
+const TOP_SAFE: int = 60
 
 var _root: MarginContainer
 var _sheet: Control
@@ -23,7 +24,7 @@ func app_title() -> String:
 
 
 func accent() -> Color:
-	return Ui.ENEMY
+	return Ui.GOLD
 
 
 ## Returns a Control with signal finished(won: bool, stars: int, text: String).
@@ -62,12 +63,23 @@ func _ready() -> void:
 	add_child(bg)
 	_root = MarginContainer.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side: String in ["left", "right"]:
-		_root.add_theme_constant_override("margin_" + side, int(Ui.PAD * 0.75))
-	_root.add_theme_constant_override("margin_bottom", Ui.PAD)
-	_root.add_theme_constant_override("margin_top", TOP_SAFE)
 	add_child(_root)
+	_apply_margins()
+	resized.connect(_apply_margins)
 	show_title()
+
+
+## Keeps content clear of cutouts and system bars. The game runs edge to edge and pads its
+## own bottom bar.
+func _apply_margins() -> void:
+	if _root == null:
+		return
+	var safe: Vector4 = Ui.safe_insets(size)
+	var side_pad: int = 0 if _screen == "game" else int(Ui.PAD * 0.75)
+	_root.add_theme_constant_override("margin_left", side_pad + int(safe.x))
+	_root.add_theme_constant_override("margin_right", side_pad + int(safe.z))
+	_root.add_theme_constant_override("margin_top", maxi(TOP_SAFE, int(safe.y) + 12))
+	_root.add_theme_constant_override("margin_bottom", 0 if _screen == "game" else Ui.PAD + int(safe.w))
 
 
 func _notification(what: int) -> void:
@@ -214,7 +226,13 @@ func start_game(level: int) -> void:
 	var help: Button = null
 	if _game.has_method("help"):
 		help = Ui.icon_button("help", Strings.HELP, show_help)
-	box.add_child(top_bar(app_title(), leave_game, help))
+	var bar: HBoxContainer
+	if _game.has_method("header"):
+		bar = _bar(_game.call("header") as Control, leave_game, help)
+	else:
+		bar = top_bar(app_title(), leave_game, help)
+	bar.custom_minimum_size.y = Ui.MIN_TOUCH
+	box.add_child(bar)
 	_game.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_game.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_game.connect("finished", _on_finished)
@@ -293,7 +311,7 @@ func show_sheet(content: Control, meta: String = "") -> Control:
 	sb.content_margin_left = Ui.PAD
 	sb.content_margin_right = Ui.PAD
 	sb.content_margin_top = Ui.PAD
-	sb.content_margin_bottom = Ui.PAD * 1.5
+	sb.content_margin_bottom = Ui.PAD * 1.5 + Ui.safe_insets(size).w
 	panel.add_theme_stylebox_override("panel", sb)
 	panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -333,7 +351,8 @@ func has_sheet() -> bool:
 	return _sheet != null
 
 
-## Short line near the bottom that fades out by itself.
+## Short line that fades out by itself: near the bottom, or under the top bar during a war so
+## it never covers the action buttons.
 func toast(text: String) -> void:
 	if _toast != null and is_instance_valid(_toast):
 		_toast.queue_free()
@@ -342,10 +361,15 @@ func toast(text: String) -> void:
 	l.accessibility_live = DisplayServer.LIVE_POLITE
 	chip.add_child(l)
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	var in_game: bool = _screen == "game"
+	chip.set_anchors_preset(Control.PRESET_CENTER_TOP if in_game else Control.PRESET_CENTER_BOTTOM)
 	chip.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	chip.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	chip.offset_bottom = -Ui.PAD * 4
+	var safe: Vector4 = Ui.safe_insets(size)
+	if in_game:
+		chip.offset_top = maxf(TOP_SAFE, safe.y + 12.0) + Ui.MIN_TOUCH + Ui.GAP * 0.5
+	else:
+		chip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		chip.offset_bottom = -Ui.PAD * 4 - safe.w
 	chip.custom_minimum_size = Vector2(minf(size.x - Ui.PAD * 2, 900.0), 0)
 	add_child(chip)
 	_toast = chip
@@ -360,19 +384,26 @@ func set_screen(name: String) -> void:
 	_screen = name
 	_game = null
 	_title_label = null
+	_apply_margins()
 	Ui.clear(_root)
 
 
 func top_bar(title: String, on_back: Callable, extra: Control = null) -> HBoxContainer:
-	var bar: HBoxContainer = Ui.hbox(int(Ui.GAP * 0.5))
-	bar.add_child(Ui.icon_button("back", Strings.BACK, on_back))
 	var l: Label = Ui.label(title, Ui.FONT_TITLE, Ui.TEXT)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.clip_text = true
 	_title_label = l
-	bar.add_child(l)
+	return _bar(l, on_back, extra)
+
+
+## Back button, middle and an optional button on the right.
+func _bar(middle: Control, on_back: Callable, extra: Control) -> HBoxContainer:
+	var bar: HBoxContainer = Ui.hbox(int(Ui.GAP * 0.5))
+	bar.add_child(Ui.icon_button("back", Strings.BACK, on_back))
+	middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(middle)
 	if extra != null:
 		bar.add_child(extra)
 	else:

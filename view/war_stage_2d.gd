@@ -31,6 +31,14 @@ func land(slot: int) -> void:
 	queue_redraw()
 
 
+func rally(roles: PackedInt32Array, _colour: Color) -> void:
+	for i: int in run.slots.size():
+		var p: Piece = run.slots[i]
+		if p != null and roles.has(p.def.role):
+			_pops[i] = 1.0
+	queue_redraw()
+
+
 func start_battle(b: Battle) -> void:
 	_fx.clear()
 	_numbers.clear()
@@ -164,10 +172,14 @@ func _draw() -> void:
 		elif editing and mover >= 0 and i != mover:
 			sb.border_color = Color(Ui.ALLY, 0.55)
 			sb.set_border_width_all(4)
+		elif editing and merge_slots.has(i):
+			sb.border_color = Color(Ui.GOLD, 0.8)
+			sb.set_border_width_all(6)
 		elif editing and hint_front and i < w.cols and run.slots[i] == null:
 			sb.border_color = Color(Ui.GOLD, 0.45 + 0.4 * sin(_time * 5.0))
 			sb.set_border_width_all(6)
 		draw_style_box(sb, rect)
+	_draw_raised(self)
 	if battle == null:
 		_draw_lineup(r)
 	else:

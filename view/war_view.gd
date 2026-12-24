@@ -1,21 +1,21 @@
 class_name WarView
 extends VBoxContainer
-## One war: HUD, field, the bottom panel (shop, unit card, sell zone, round result or banner choice)
-## and the action row. Every change goes through a RunRecord and is saved at once.
+## One war: the field, and a dock at the bottom of the screen with a panel (shop, unit card,
+## sell zone, round result or banner choice) over the action row. The HUD sits in the top bar. Every change goes through a RunRecord and is saved at once.
 
 signal finished(won: bool, stars: int, text: String)
-signal title_changed(text: String)
 ## Play events for stats, goals and unlocks: hire, merge, battle, banner.
 signal progress(event: String, info: Dictionary)
 
 const SPEEDS: Array[float] = [1.5, 3.0]
-const PANEL_H: float = 290.0
+const PANEL_H: float = 306.0
 
 var record: RunRecord
 var run: WarRun
-var _hud: HudBar
+var _hud: HudBar = HudBar.new()
 var _field: WarStage
 var _coach: Coach
+var _dock: PanelContainer
 var _panel: VBoxContainer
 var _actions: HBoxContainer
 var _cards: Array[UnitCard] = []
@@ -31,16 +31,21 @@ var _fought_units: int = 0
 var _fought_front: bool = false
 
 
+## The HUD, for the shell to place in its top bar.
+func header() -> Control:
+	return _hud
+
+
 func setup(rec: RunRecord) -> void:
 	record = rec
 	run = rec.run
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", int(Ui.GAP * 0.6))
+	add_theme_constant_override("separation", 0)
 	_speed = clampi(int(Save.get_value("battle_speed", 0)), 0, SPEEDS.size() - 1)
-	_hud = HudBar.new()
-	add_child(_hud)
+	if _hud.get_parent() == null:
+		add_child(_hud)
 	_field = _make_stage()
 	add_child(_field)
 	_coach = Coach.new()
@@ -50,14 +55,32 @@ func _ready() -> void:
 	_field.add_child(_coach)
 	_panel = Ui.vbox(int(Ui.GAP * 0.5))
 	_panel.custom_minimum_size = Vector2(0, PANEL_H)
-	add_child(_panel)
-	_actions = Ui.hbox(int(Ui.GAP * 0.5))
-	_actions.custom_minimum_size = Vector2(0, Ui.BUTTON_H)
-	add_child(_actions)
+	_actions = Ui.hbox(int(Ui.GAP * 0.6))
+	_actions.custom_minimum_size = Vector2(0, Ui.ACTION_H)
+	_dock = PanelContainer.new()
+	var col: VBoxContainer = Ui.vbox(int(Ui.GAP * 0.75))
+	col.add_child(_panel)
+	col.add_child(_actions)
+	_dock.add_child(col)
+	add_child(_dock)
+	_style_dock()
+	resized.connect(_style_dock)
 	if run.phase == WarRun.Phase.BANNER:
 		_show_banner()
 	else:
 		_show_shop()
+
+
+## The dock reaches the bottom edge of the screen; its content stays above the system bar.
+func _style_dock() -> void:
+	var sb: StyleBoxFlat = Ui.box(Ui.PANEL, Ui.RADIUS_SHEET)
+	sb.corner_radius_bottom_left = 0
+	sb.corner_radius_bottom_right = 0
+	sb.content_margin_left = Ui.GAP
+	sb.content_margin_right = Ui.GAP
+	sb.content_margin_top = Ui.GAP * 1.25
+	sb.content_margin_bottom = Ui.GAP * 1.25 + Ui.safe_insets(get_viewport_rect().size).w
+	_dock.add_theme_stylebox_override("panel", sb)
 
 
 func _make_stage() -> WarStage:
@@ -141,7 +164,7 @@ func save_now() -> void:
 
 func _refresh() -> void:
 	_hud.refresh(run, record.history())
-	title_changed.emit(Strings.ROUND_TITLE % [run.round, run.war.rounds])
+	_field.merge_slots = MergeHint.ready_slots(run) if run.phase == WarRun.Phase.SHOP else ([] as Array[int])
 	_field.refresh_access()
 	_field.queue_redraw()
 
@@ -149,6 +172,7 @@ func _refresh() -> void:
 func _clear() -> void:
 	Ui.clear(_panel)
 	Ui.clear(_actions)
+	_actions.show()
 	_cards.clear()
 	_sell_zone = null
 
@@ -174,23 +198,23 @@ func _show_shop() -> void:
 				row.add_child(gap)
 				continue
 			var card: UnitCard = UnitCard.new()
-			card.setup(run.shop[i], run.gold)
+			card.setup(run.shop[i], run.gold, MergeHint.copies(run, run.shop[i]).size())
 			var idx: int = i
 			card.pressed.connect(func() -> void: _buy(idx))
 			_cards.append(card)
 			row.add_child(card)
 		_panel.add_child(row)
 	if sel >= 0 and run.slots[sel] != null:
-		var sell: Button = Ui.button(Strings.SELL % (run.slots[sel] as Piece).value(), func() -> void: _on_sell(sel), 400.0, "Secondary")
+		var sell: Button = Ui.action_button("coin", Strings.SELL % (run.slots[sel] as Piece).value(), func() -> void: _on_sell(sel), "Team")
+		sell.custom_minimum_size.x = 380.0
 		_actions.add_child(sell)
 	else:
-		var reroll: Button = Ui.button("%s · %s" % [Strings.REROLL, Strings.GOLD % run.war.reroll_cost], _reroll, 400.0, "Secondary")
+		var reroll: Button = Ui.action_button("reroll", Strings.REROLL, _reroll, "Team", str(run.war.reroll_cost), run.gold >= run.war.reroll_cost)
+		reroll.custom_minimum_size.x = 380.0
 		reroll.accessibility_name = Strings.REROLL_SPOKEN % run.war.reroll_cost
-		reroll.disabled = run.gold < run.war.reroll_cost
 		_actions.add_child(reroll)
-	var fight: Button = Ui.button(Strings.FIGHT, _fight)
+	var fight: Button = Ui.action_button("swords", Strings.FIGHT, _fight, "", "", run.field_count() > 0)
 	fight.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fight.disabled = run.field_count() == 0
 	_actions.add_child(fight)
 	_update_tips()
 
@@ -320,7 +344,7 @@ func _on_drag(slot: int) -> void:
 	_sell_zone.custom_minimum_size = Vector2(0, PANEL_H)
 	_sell_zone.add_child(Ui.label(Strings.SELL_ZONE % p.value(), Ui.FONT, Ui.BAD.lightened(0.3)))
 	_panel.add_child(_sell_zone)
-	_actions.add_child(Ui.gap_box(Ui.BUTTON_H))
+	_actions.add_child(Ui.gap_box(Ui.ACTION_H))
 	(func() -> void:
 		if _sell_zone != null and is_instance_valid(_sell_zone):
 			_field.sell_rect = _sell_zone.get_global_rect()).call_deferred()
@@ -376,17 +400,22 @@ func _fight() -> void:
 	_field.start_battle(_battle)
 	_acc = 0.0
 	_state = "battle"
+	for b: BannerDef in run.banners:
+		_field.rally(b.roles, b.colour)
+	_hud.combat = true
 	Sfx.play("horn")
 	_clear()
 	var box: VBoxContainer = Ui.vbox(8)
 	box.custom_minimum_size = Vector2(0, PANEL_H)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(Ui.label(Strings.FIGHTING, Ui.FONT_TITLE, Ui.TEXT))
+	var strength: StrengthBar = StrengthBar.new()
+	strength.setup(_battle)
+	box.add_child(strength)
 	_panel.add_child(box)
-	var speed: Button = Ui.button("", _toggle_speed, 260.0, "Secondary")
+	var speed: Button = Ui.button("", _toggle_speed, 260.0, "Team")
 	speed.name = "Speed"
 	_actions.add_child(speed)
-	var skip: Button = Ui.button(Strings.SKIP, _skip, 0.0, "Secondary")
+	var skip: Button = Ui.action_button("skip", Strings.SKIP, _skip, "Secondary")
 	skip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_actions.add_child(skip)
 	_label_speed()
@@ -427,6 +456,7 @@ func _process(delta: float) -> void:
 
 func _end_battle() -> void:
 	_state = "result"
+	_hud.combat = false
 	var won: bool = _result == Battle.Result.WIN
 	var lost_units: int = 0
 	for f: Battle.Fighter in _battle.fighters:
@@ -434,7 +464,7 @@ func _end_battle() -> void:
 			lost_units += 1
 	progress.emit("battle", {"won": won, "round": _fought, "units": _fought_units, "lost_units": lost_units, "full_front": _fought_front})
 	_refresh()
-	title_changed.emit(Strings.ROUND_TITLE % [_fought, run.war.rounds])
+	_hud.shown_round = _fought
 	_clear()
 	if won:
 		_field.celebrate()
@@ -502,6 +532,7 @@ func _show_banner() -> void:
 		card.pressed.connect(func() -> void: _choose(idx))
 		row.add_child(card)
 	_panel.add_child(row)
+	_actions.hide()
 	Sfx.play("banner")
 
 
@@ -517,6 +548,7 @@ func _choose(i: int) -> void:
 	progress.emit("banner", {})
 	_toast(Strings.RAISED % b.title)
 	save_now()
+	_field.rally(b.roles, b.colour)
 	_show_shop()
 
 

@@ -11,9 +11,11 @@ signal enemy_tapped(index: int)
 signal drag_changed(slot: int)
 
 const GUTTER: float = 120.0
-const HEADER: float = 0.5
+const HEADER: float = 0.45
 const MIDDLE: float = 0.35
-const BENCH_LABEL: float = 0.55
+const BENCH_LABEL: float = 0.5
+## Space under the bench, so its front edge shows.
+const FOOT: float = 0.14
 const DRAG_START: float = 24.0
 const LIFT: float = 150.0
 
@@ -24,6 +26,8 @@ var selected: int = -1
 var sell_rect: Rect2 = Rect2()
 ## Pulses the empty front-row places while a tip asks to place a unit.
 var hint_front: bool = false
+## Places whose units a shop card would merge right now.
+var merge_slots: Array[int] = []
 var enabled: bool = true
 ## Round whose enemy the header names; it stays on the fought round while a battle plays.
 var shown_round: int = 1
@@ -36,6 +40,8 @@ var _drag_slot: int = -1
 var _drag_pos: Vector2 = Vector2.ZERO
 var _hover: int = -1
 var _over_sell: bool = false
+## Place a tapped move started from, while it is being carried out. -1 for a dragged one.
+var _moved_from: int = -1
 var _access_own: Array[Button] = []
 var _access_enemy: Array[Button] = []
 
@@ -113,7 +119,7 @@ func _can_edit() -> bool:
 
 func _layout() -> void:
 	var w: WarDef = run.war
-	var units: float = HEADER + w.rows + MIDDLE + w.rows + BENCH_LABEL + 1.0
+	var units: float = HEADER + w.rows + MIDDLE + w.rows + BENCH_LABEL + 1.0 + FOOT
 	var cols: int = maxi(w.cols, w.bench)
 	_cell = maxf(1.0, minf((size.x - GUTTER * 2.0) / cols, size.y / units))
 	_top = maxf(0.0, (size.y - units * _cell) * 0.5)
@@ -255,7 +261,9 @@ func _activate(s: int) -> void:
 	else:
 		var from: int = selected
 		_set_selected(-1)
+		_moved_from = from
 		move_requested.emit(from, s)
+		_moved_from = -1
 
 
 func _set_selected(s: int) -> void:
@@ -272,6 +280,16 @@ func clear_selection() -> void:
 
 func is_dragging() -> bool:
 	return _drag_slot >= 0
+
+
+## Small flags of the raised banners at the left end of the bench label.
+func _draw_raised(ci: CanvasItem) -> void:
+	var first: Rect2 = slot_rect(run.field_size())
+	var h: float = minf(_cell * 0.36, 70.0)
+	for i: int in run.banners.size():
+		var at: Vector2 = Vector2(first.position.x + 14.0 + i * h * 1.45, first.position.y - h - _cell * 0.1)
+		ci.draw_line(at + Vector2(-3, -4), at + Vector2(-3, h + 6), Ui.GOLD.darkened(0.3), 6.0, true)
+		BannerArt.draw(ci, Rect2(at, Vector2(h * 1.2, h)), run.banners[i])
 
 
 # Events the view plays. Each drawer overrides the ones it animates. ---------------------
@@ -318,6 +336,11 @@ func end_battle() -> void:
 
 ## Survivors cheer after a won battle.
 func celebrate() -> void:
+	pass
+
+
+## A banner was raised or joins the battle: shows which of your units it helps.
+func rally(_roles: PackedInt32Array, _colour: Color) -> void:
 	pass
 
 

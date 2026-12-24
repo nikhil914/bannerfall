@@ -12,7 +12,7 @@ func app_title() -> String:
 
 
 func accent() -> Color:
-	return Ui.ENEMY
+	return Ui.GOLD
 
 
 func _is_new_player() -> bool:
@@ -557,6 +557,8 @@ func build_help(box: VBoxContainer) -> void:
 func extra_settings(list: VBoxContainer) -> void:
 	list.add_child(setting_row(Strings.GRAPHICS, func() -> String: return Strings.GRAPHICS_NAMES[Quality.setting()], func() -> void:
 		Save.set_value(Quality.NAMES_KEY, (Quality.setting() + 1) % Strings.GRAPHICS_NAMES.size())))
+	list.add_child(setting_row(Strings.BANNER_PATTERNS, func() -> String: return Strings.ON if BannerArt.patterns_on() else Strings.OFF, func() -> void:
+		Save.set_value(BannerArt.PATTERN_KEY, not BannerArt.patterns_on())))
 	list.add_child(setting_row(Strings.SHAKE, func() -> String: return Strings.SHAKE_NAMES[clampi(int(Save.get_value("shake", 2)), 0, 2)], func() -> void:
 		Save.set_value("shake", (clampi(int(Save.get_value("shake", 2)), 0, 2) + 1) % Strings.SHAKE_NAMES.size())))
 

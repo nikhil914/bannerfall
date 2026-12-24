@@ -29,7 +29,7 @@ var _ar: Array[Dictionary] = []
 
 func _init(parent: Node3D, mat: Material) -> void:
 	var sb: MeshKit.Builder = MeshKit.Builder.new()
-	MeshKit.rounded_box(sb, Transform3D.IDENTITY, Vector3(1, 1, 1), 0.3, Color.WHITE, 1)
+	MeshKit.sphere(sb, Transform3D.IDENTITY, 0.6, Color.WHITE, 6, 3)
 	sparks = _multi(parent, sb.commit(), MAX_SPARKS, mat)
 	var rb: MeshKit.Builder = MeshKit.Builder.new()
 	MeshKit.ring(rb, Transform3D.IDENTITY, 0.8, 1.0, Color.WHITE, 28)

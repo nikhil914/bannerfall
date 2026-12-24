@@ -11,7 +11,7 @@ var _id: String = ""
 func _init() -> void:
 	add_theme_stylebox_override("panel", _style())
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_label = Ui.label("", Ui.FONT_SMALL, Ui.ON_ACCENT)
+	_label = Ui.label("", Ui.FONT_CAPTION + 2, Ui.ON_ACCENT)
 	_label.accessibility_live = DisplayServer.LIVE_POLITE
 	add_child(_label)
 	visible = false
@@ -22,7 +22,9 @@ func _init() -> void:
 
 
 static func _style() -> StyleBoxFlat:
-	var sb: StyleBoxFlat = Ui.box(Ui.GOLD, Ui.RADIUS)
+	var sb: StyleBoxFlat = Ui.box(Color("#fff3d9"), Ui.RADIUS)
+	sb.border_color = Color("#d9c39a")
+	sb.border_width_bottom = 6
 	sb.shadow_color = Color(0, 0, 0, 0.35)
 	sb.shadow_size = 12
 	return sb

@@ -131,3 +131,58 @@ func test_looks_keep_team_colours_readable() -> void:
 				assert_gt(Ui.contrast(team, st["rim"]), 3.0, "%s rim" % field)
 			assert_gt(Ui.contrast(st["rim"], st["grass"]), 3.0, "%s grass" % field)
 			assert_gt(Ui.contrast(st["rim"], st["grass_enemy"]), 3.0, "%s enemy grass" % field)
+
+
+## Godot's front faces run clockwise. A shape wound the other way shows its far inside.
+func test_shapes_face_outwards() -> void:
+	var at: Transform3D = Transform3D.IDENTITY
+	var c: Color = Color.WHITE
+	var shapes: Dictionary = {
+		"box": func(b: MeshKit.Builder) -> void: MeshKit.rounded_box(b, at, Vector3.ONE, 0.1, c),
+		"cylinder": func(b: MeshKit.Builder) -> void: MeshKit.chamfer_cylinder(b, at, 0.5, 0.2, 0.05, c),
+		"pill": func(b: MeshKit.Builder) -> void: MeshKit.pill(b, at, 0.2, 0.6, c),
+		"sphere": func(b: MeshKit.Builder) -> void: MeshKit.sphere(b, at, 0.2, c),
+		"cone": func(b: MeshKit.Builder) -> void: MeshKit.cone(b, at, 0.2, 0.3, c),
+		"rod": func(b: MeshKit.Builder) -> void: MeshKit.rod(b, at, Vector3.ZERO, Vector3(0.3, 0.5, -0.4), 0.1, c),
+		"disc": func(b: MeshKit.Builder) -> void: MeshKit.disc(b, at, 0.2, c, c),
+		"ring": func(b: MeshKit.Builder) -> void: MeshKit.ring(b, at, 0.2, 0.3, c),
+		"frame": func(b: MeshKit.Builder) -> void: MeshKit.frame(b, at, 0.2, 0.1, c),
+	}
+	for name: String in shapes:
+		var b: MeshKit.Builder = MeshKit.Builder.new()
+		(shapes[name] as Callable).call(b)
+		var arrays: Array = b.commit().surface_get_arrays(0)
+		var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var ix: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var inside_out: int = 0
+		for t: int in range(0, ix.size(), 3):
+			var face: Vector3 = (v[ix[t + 2]] - v[ix[t]]).cross(v[ix[t + 1]] - v[ix[t]])
+			if face.length() > 0.000001 and face.dot(n[ix[t]] + n[ix[t + 1]] + n[ix[t + 2]]) < 0.0:
+				inside_out += 1
+		assert_eq(inside_out, 0, name)
+
+
+func test_merge_scale_settles() -> void:
+	assert_almost_eq(WarStage3D.merge_scale(0.0, 0.3), Vector3.ONE, Vector3.ONE * 0.001)
+	assert_almost_eq(WarStage3D.merge_scale(1.0, 0.3), Vector3.ONE, Vector3.ONE * 0.001)
+	var early: Vector3 = WarStage3D.merge_scale(0.15, 0.3)
+	assert_gt(early.x, early.y, "squashes first")
+
+
+func test_rally_glows_only_on_helped_units() -> void:
+	var run: WarRun = _busy_run()
+	var s: WarStage3D = _stage(run) as WarStage3D
+	await wait_process_frames(2)
+	s.rally(PackedInt32Array([UnitDef.Role.TANK]), Color.WHITE)
+	for i: int in run.slots.size():
+		var tank: bool = (run.slots[i] as Piece).def.role == UnitDef.Role.TANK
+		assert_eq(s._figs[i].glow > 0.0, tank, "slot %d" % i)
+
+
+func test_visuals_cover_every_level() -> void:
+	var v: VisualDef = Quality.visuals()
+	for list: Array in [v.shadows, v.msaa, v.render_scale, v.particles, v.idle, v.rim]:
+		assert_eq(list.size(), 3)
+	for list: Array[float] in [v.render_scale, v.particles, v.idle, v.rim]:
+		assert_true(list[0] >= list[1] and list[1] >= list[2])

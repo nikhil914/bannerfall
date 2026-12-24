@@ -17,8 +17,20 @@ static func draw(ci: CanvasItem, c: Vector2, r: float, def: UnitDef, star: int, 
 	ci.draw_colored_polygon(plate(c, r * 1.06, enemy), rim)
 	ci.draw_colored_polygon(plate(c, r * 0.9, enemy), ink)
 	ci.draw_colored_polygon(plate(c, r * 0.82, enemy), fill)
-	emblem(ci, def.role, c + Vector2(0, -r * 0.1), r * 0.5, ink)
+	emblem(ci, def.role, c + Vector2(0, -r * 0.1), r * 0.54, Color(ink_on(def.colour), alpha))
 	stars(ci, c + Vector2(0, r * 1.25), r * 0.22, star, alpha)
+
+
+## Small round role sign for a corner of a unit picture.
+static func badge(ci: CanvasItem, c: Vector2, r: float, def: UnitDef, alpha: float = 1.0) -> void:
+	ci.draw_circle(c, r + 3.0, Color(INK, alpha), true, -1.0, true)
+	ci.draw_circle(c, r, Color(def.colour, alpha), true, -1.0, true)
+	emblem(ci, def.role, c, r * 0.62, Color(ink_on(def.colour), alpha))
+
+
+## Dark or light ink, whichever stands out more on the colour.
+static func ink_on(c: Color) -> Color:
+	return INK if Ui.contrast(INK, c) >= Ui.contrast(Color.WHITE, c) else Color.WHITE
 
 
 static func plate(c: Vector2, r: float, enemy: bool) -> PackedVector2Array:
@@ -46,7 +58,7 @@ static func emblem(ci: CanvasItem, role: UnitDef.Role, c: Vector2, r: float, ink
 		UnitDef.Role.TANK:
 			var s: PackedVector2Array = PackedVector2Array([c + Vector2(-r * 0.75, -r * 0.85), c + Vector2(r * 0.75, -r * 0.85), c + Vector2(r * 0.75, r * 0.3), c + Vector2(0, r * 0.95), c + Vector2(-r * 0.75, r * 0.3)])
 			ci.draw_colored_polygon(s, ink)
-			ci.draw_circle(c + Vector2(0, -r * 0.05), r * 0.26, Color(1, 1, 1, ink.a * 0.85))
+			ci.draw_circle(c + Vector2(0, -r * 0.05), r * 0.26, Color(INK if ink.get_luminance() > 0.5 else Color.WHITE, ink.a * 0.85))
 		UnitDef.Role.RANGED:
 			var bow_c: Vector2 = c + Vector2(-r * 0.35, 0)
 			ci.draw_arc(bow_c, r * 0.9, -PI * 0.42, PI * 0.42, 16, ink, w, true)
