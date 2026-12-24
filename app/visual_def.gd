@@ -35,6 +35,7 @@ extends Resource
 @export_group("Juice")
 @export var hop_time: float = 0.3
 @export var hop_height: float = 0.38
+@export var lunge_time: float = 0.34
 @export var lunge_reach: float = 0.24
 @export var lunge_windup: float = 0.07
 @export var lunge_tilt: float = 0.16
@@ -45,12 +46,29 @@ extends Resource
 @export var hit_flash: float = 0.9
 @export var hit_squash: float = 0.1
 @export var rally_time: float = 0.9
-@export var idle_amount: float = 0.018
+@export var idle_amount: float = 0.012
+
+@export_group("Unit life")
+## Breaths a second times TAU, then how far a standing unit sways, nods and turns its head.
+@export var breath_speed: float = 2.6
+@export var idle_sway: float = 0.022
+@export var idle_nod: float = 0.007
+@export var idle_turn: float = 0.05
+@export var look_aside: float = 0.022
+## Seconds between two acts of the same unit, about.
+@export var act_every: float = 5.0
+## A hit pushes a unit back this far, in cells, and turns its head.
+@export var recoil_reach: float = 0.09
+@export var recoil_turn: float = 0.22
+@export var recoil_time: float = 0.28
+@export var cast_lift: float = 0.1
+@export var merge_hop: float = 0.2
+@export var drag_swing: float = 0.16
 
 @export_group("Quality levels")
 @export var shadows: Array[bool] = [true, false, false]
 @export var msaa: Array[bool] = [true, true, false]
 @export var render_scale: Array[float] = [1.0, 0.85, 0.7]
 @export var particles: Array[float] = [1.0, 0.7, 0.4]
-@export var idle: Array[float] = [1.0, 0.6, 0.0]
+@export var idle: Array[float] = [1.0, 1.0, 0.7]
 @export var rim: Array[float] = [0.4, 0.25, 0.0]

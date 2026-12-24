@@ -11,6 +11,7 @@ const SIZE: int = 512
 const FEET: float = 448.0 / 512.0
 const TOP: float = 72.0 / 512.0
 ## Head and shoulders for cards: middle, top and height, as shares of the picture.
+const GRID: int = 13
 const BUST_X: float = 0.51
 const BUST_Y: float = 0.125
 const BUST_H: float = 0.49
@@ -29,20 +30,27 @@ static func texture(def: UnitDef) -> Texture2D:
 	return _textures[def.id]
 
 
-static func material(tex: Texture2D, paint: int) -> ShaderMaterial:
+static func material(id: String, tex: Texture2D, paint: int) -> ShaderMaterial:
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = SHADER
 	m.set_shader_parameter("picture", tex)
 	m.set_shader_parameter("paint", paint)
 	m.set_shader_parameter("bronze", Looks.BRONZE)
+	var parts: Dictionary = UnitLife.PARTS.get(id, {})
+	for key: String in ["eyes", "line_a", "grip_a", "move_a", "line_b", "grip_b", "move_b", "spark", "spark_color"]:
+		if parts.has(key):
+			m.set_shader_parameter(key, parts[key])
 	return m
 
 
-## A one by one quad whose origin is at the feet, so squash and tilt turn around them.
+## A one by one quad whose origin is at the feet, so squash and tilt turn around them. It has
+## enough points inside for the shader to bend it into a pose.
 static func quad() -> QuadMesh:
 	var q: QuadMesh = QuadMesh.new()
 	q.size = Vector2.ONE
 	q.center_offset = Vector3(0, FEET - 0.5, 0)
+	q.subdivide_width = GRID
+	q.subdivide_depth = GRID
 	return q
 
 

@@ -49,7 +49,7 @@ All paths are relative to the repository root.
 | `rules/` | Game rules, no Node dependencies: `banner_def.gd` (BannerDef), `battle.gd` (Battle), `piece.gd` (Piece), `unit_def.gd` (UnitDef), `war_def.gd` (WarDef), `war_run.gd` (WarRun) |
 | `app/` | App state with no Nodes: `run_record.gd` (saved run log), `records.gd`, `daily.gd`, `streak.gd`, `daily_goals.gd`, `collection.gd` and `looks.gd` (looks and their unlocks), `codex.gd`, `history.gd`, `achievements.gd`, `progress.gd` (turns play events into all of these), `quality.gd` and `quality_watch.gd` (graphics levels), `effects_clock.gd` (hit stop and shake), `strings.gd` |
 | `assets/units/` | One 512x512 transparent PNG per unit, named by unit id |
-| `view/` | Thin views: `war_view.gd` (one war), `war_stage.gd` (field layout, input, screen reader buttons), `war_stage_2d.gd` (flat field, the Simple board), `war_stage_3d.gd` (3D field), `mesh_kit.gd`, `unit_picture.gd` (unit pictures), `unit_figure.gd` (plinths and spare figures), `stage_fx.gd` (pooled effects), `title_hero.gd`, `look_swatch.gd`, `unit_art.gd` |
+| `view/` | Thin views: `war_view.gd` (one war), `war_stage.gd` (field layout, input, screen reader buttons), `war_stage_2d.gd` (flat field, the Simple board), `war_stage_3d.gd` (3D field), `mesh_kit.gd`, `unit_picture.gd` (unit pictures), `unit_life.gd` (how they move), `unit_figure.gd` (plinths and spare figures), `stage_fx.gd` (pooled effects), `title_hero.gd`, `look_swatch.gd`, `unit_art.gd` |
 | `data/` | Balance: `war.tres` (WarDef). Look and feel of the 3D field: `visuals.tres` (VisualDef). Both written by `tools/make_data.gd`; with `-- visuals` it writes only the second |
 | `tools/` | `make_data.gd` regenerates the balance data. Run with `godot --headless --path . -s res://tools/make_data.gd`. The tuning tables live at the top of that script. `test.sh`, `build_apk.sh` and `shot.sh` (+ `shot.gd`) run the tests, export the APK and take screenshots |
 | `tests/unit/` | GUT tests: `test_battle.gd` (11 tests), `test_war_run.gd` (13 tests) |
@@ -127,10 +127,18 @@ Google Play: listing text, declarations, graphics and the step-by-step checklist
 - Size, shadow, hop, lunge and fall settings are in `app/visual_def.gd`, apart from the balance data.
 - `tests/unit/test_unit_pictures.gd` checks the files, the feet and star positions and the merge slide.
 
+### Unit life
+
+- `view/unit_life.gd` works out a pose for each unit from the time and its place: breath, sway, head, blink and a small act of its own every five seconds or so. `unit_sprite.gdshader` bends the picture into the pose. It adds no draw calls and never touches the rules or the seeded random numbers.
+- `UnitLife.PARTS` says where the eyes, props and light spots of each picture are. A new unit needs a row there. A unit without one still breathes and sways.
+- `WarStage3D` puts the battle motion on top. Fighters lunge, archers draw and recoil, mages and menders lift their staff. A hit pushes a unit away from the attacker and shuts its eyes. Merged units jump, dragged ones swing and a picked one does its act.
+- Acts stop during a battle, so only attacks and hits draw the eye. Reduce motion turns all of it off.
+- The amounts are in `app/visual_def.gd`, group "Unit life".
+
 | `tools/perf.sh` | Draw calls | Triangles |
 |---|---|---|
-| Biggest board, High | 35 | 21,742 |
-| Busiest moment, High | 68 | 27,898 |
+| Biggest board, High | 35 | 27,202 |
+| Busiest moment, High | 68 | 35,698 |
 | Busiest moment, Medium | 61 | 34,394 |
 
 ## Save keys
