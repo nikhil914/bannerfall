@@ -125,10 +125,11 @@ func test_a_hit_pushes_away_from_the_attacker_and_a_heal_is_cast() -> void:
 			else:
 				foe = f
 	s.add_events([{"from": mine, "to": foe, "amount": 5.0, "heal": false}] as Array[Dictionary])
-	assert_gt(s._fig_of(foe).recoil, 0.0)
+	assert_eq(s._fig_of(foe).recoil, 0.0, "not before the shield is there")
+	assert_true(await wait_until(func() -> bool: return s._fig_of(foe).recoil > 0.0, 1.0))
 	assert_lt(s._fig_of(foe).recoil_dir.z, 0.0, "your units strike up the board")
 	assert_eq(s._fig_of(mine).recoil, 0.0)
-	s._fig_of(mine).lunge = 0.0
+	s._fig_of(mine).swing.stop()
 	s.add_events([{"from": mine, "to": mine, "amount": 5.0, "heal": true}] as Array[Dictionary])
-	assert_gt(s._fig_of(mine).lunge, 0.0)
+	assert_true(s._fig_of(mine).swing.active())
 	assert_eq(s._fig_of(mine).recoil, 0.0, "a heal does not hurt")

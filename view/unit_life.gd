@@ -6,50 +6,51 @@ extends RefCounted
 ## nothing here reads or changes a battle.
 
 ## Where the parts of each picture are, in shares of the picture from its top left corner.
-## eyes: middle of both eyes. A prop turns around its grip and moves along: line is the
+## eyes: middle of both eyes. tip: where the weapon strikes or shoots from. A prop turns around its grip and moves along: line is the
 ## middle line of the prop, reach is how far it takes the picture with it (fully, not at all),
 ## move is x, y and turn at full act. spark is a spot that lights up: x, y, radius, strength.
 ## lean, nod and hop are what the body does at full act.
 const PARTS: Dictionary = {
 	"shieldbearer": {
-		"eyes": Vector4(0.4785, 0.4053, 0.5986, 0.3965),
+		"eyes": Vector4(0.4785, 0.4053, 0.5986, 0.3965), "tip": Vector2(0.77, 0.6),
 		"line_a": Vector4(0.75, 0.53, 0.75, 0.72), "grip_a": Vector4(0.67, 0.62, 0.09, 0.15), "move_a": Vector3(-0.035, -0.055, -0.14),
 		"line_b": Vector4(0.33, 0.7, 0.33, 0.7), "grip_b": Vector4(0.35, 0.58, 0.05, 0.13), "move_b": Vector3(0.0, -0.05, 0.1),
 		"spark": Vector4(0.777, 0.62, 0.06, 0.5), "spark_color": Color("#fff2c0"),
 		"lean": -0.02, "nod": -0.01, "hop": 0.05,
 	},
 	"archer": {
-		"eyes": Vector4(0.4707, 0.4062, 0.5957, 0.3965),
+		"eyes": Vector4(0.4707, 0.4062, 0.5957, 0.3965), "tip": Vector2(0.25, 0.6),
 		"line_a": Vector4(0.24, 0.31, 0.28, 0.8), "grip_a": Vector4(0.25, 0.6, 0.06, 0.12), "move_a": Vector3(-0.02, -0.05, 0.2),
 		"line_b": Vector4(0.65, 0.67, 0.65, 0.67), "grip_b": Vector4(0.63, 0.56, 0.05, 0.12), "move_b": Vector3(0.03, -0.05, -0.2),
 		"spark": Vector4(0.0, 0.0, 0.01, 0.0), "spark_color": Color.WHITE,
 		"lean": 0.035, "nod": 0.0, "hop": 0.0,
 	},
 	"pikeman": {
-		"eyes": Vector4(0.4775, 0.3975, 0.6016, 0.3877),
+		"eyes": Vector4(0.4775, 0.3975, 0.6016, 0.3877), "tip": Vector2(0.87, 0.36),
 		"line_a": Vector4(0.28, 0.78, 0.86, 0.37), "grip_a": Vector4(0.57, 0.58, 0.05, 0.12), "move_a": Vector3(0.05, -0.045, -0.1),
 		"line_b": Vector4(0.0, 0.0, 0.0, 0.0), "grip_b": Vector4(0.0, 0.0, 0.0, 0.01), "move_b": Vector3.ZERO,
 		"spark": Vector4(0.83, 0.38, 0.06, 0.6), "spark_color": Color.WHITE,
 		"lean": 0.03, "nod": 0.0, "hop": 0.0,
 	},
 	"mender": {
-		"eyes": Vector4(0.502, 0.4004, 0.625, 0.3906),
+		"eyes": Vector4(0.502, 0.4004, 0.625, 0.3906), "tip": Vector2(0.275, 0.2),
 		"line_a": Vector4(0.27, 0.2, 0.34, 0.86), "grip_a": Vector4(0.31, 0.6, 0.06, 0.11), "move_a": Vector3(-0.01, -0.05, 0.08),
 		"line_b": Vector4(0.79, 0.52, 0.76, 0.55), "grip_b": Vector4(0.7, 0.6, 0.06, 0.12), "move_b": Vector3(0.0, -0.05, -0.35),
 		"spark": Vector4(0.275, 0.21, 0.13, 0.55), "spark_color": Color("#c8ff9a"),
 		"lean": 0.02, "nod": -0.012, "hop": 0.0,
 	},
 	"ember_mage": {
-		"eyes": Vector4(0.5029, 0.416, 0.624, 0.4072),
+		"eyes": Vector4(0.5029, 0.416, 0.624, 0.4072), "tip": Vector2(0.27, 0.31),
 		"line_a": Vector4(0.27, 0.31, 0.34, 0.86), "grip_a": Vector4(0.3, 0.6, 0.06, 0.11), "move_a": Vector3(-0.01, -0.06, 0.1),
 		"line_b": Vector4(0.79, 0.5, 0.76, 0.55), "grip_b": Vector4(0.7, 0.6, 0.06, 0.12), "move_b": Vector3(0.01, -0.05, -0.3),
 		"spark": Vector4(0.27, 0.31, 0.1, 0.6), "spark_color": Color("#ffe27a"),
 		"lean": -0.02, "nod": -0.01, "hop": 0.0,
 	},
 	"shade": {
-		"eyes": Vector4(0.4854, 0.3955, 0.6104, 0.3896),
+		"eyes": Vector4(0.4854, 0.3955, 0.6104, 0.3896), "tip": Vector2(0.17, 0.53),
 		"line_a": Vector4(0.18, 0.55, 0.26, 0.65), "grip_a": Vector4(0.27, 0.65, 0.06, 0.12), "move_a": Vector3(0.02, -0.04, 0.6),
 		"line_b": Vector4(0.86, 0.53, 0.75, 0.65), "grip_b": Vector4(0.74, 0.65, 0.06, 0.12), "move_b": Vector3(-0.02, -0.04, -0.6),
+		"twin": 1.0,
 		"spark": Vector4(0.86, 0.54, 0.07, 0.7), "spark_color": Color.WHITE,
 		"lean": 0.0, "nod": 0.02, "hop": -0.03,
 	},
@@ -68,6 +69,8 @@ class Pose:
 	var breath: float = 0.0
 	var act: float = 0.0
 	var blink: float = 0.0
+	## Extra turn of the weapon in the hand.
+	var turn: float = 0.0
 	## Head sideways, head up, head turn.
 	var head: Vector3 = Vector3.ZERO
 
@@ -76,17 +79,35 @@ class Pose:
 		breath = 0.0
 		act = 0.0
 		blink = 0.0
+		turn = 0.0
 		head = Vector3.ZERO
 
 	func body() -> Color:
 		return Color(lean, breath, act, clampf(blink, 0.0, 1.0))
 
 	func head_color() -> Color:
-		return Color(head.x, head.y, head.z, 0.0)
+		return Color(head.x, head.y, head.z, turn)
 
 
 static func part(id: String, key: String, fallback: float = 0.0) -> float:
 	return float((PARTS.get(id, {}) as Dictionary).get(key, fallback))
+
+
+## Where a point on the weapon is after the shader bent the picture, on the unit's quad.
+static func on_weapon(id: String, p: Pose, at: Vector2) -> Vector3:
+	var parts: Dictionary = PARTS.get(id, {})
+	if parts.is_empty():
+		return Vector3(at.x - 0.5, UnitPicture.FEET - at.y, 0.0)
+	var grip: Vector4 = parts["grip_a"]
+	var move: Vector3 = parts["move_a"]
+	var hand: Vector2 = Vector2(grip.x, grip.y)
+	var q: Vector2 = hand + (at - hand).rotated(move.z * p.act + p.turn) + Vector2(move.x, move.y) * p.act
+	var up: float = clampf((UnitPicture.FEET - at.y) / 0.735, 0.0, 1.0)
+	return Vector3(q.x + p.lean * up * up - 0.5, UnitPicture.FEET - q.y, 0.0)
+
+
+static func tip(id: String) -> Vector2:
+	return (PARTS.get(id, {}) as Dictionary).get("tip", Vector2(0.5, 0.5))
 
 
 ## Fills p with how a unit stands at time t. seed is its place, so neighbours never move in step.

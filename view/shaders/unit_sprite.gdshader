@@ -16,9 +16,16 @@ uniform vec3 move_a = vec3(0.0);
 uniform vec4 line_b = vec4(0.0);
 uniform vec4 grip_b = vec4(0.0, 0.0, 0.0, 0.01);
 uniform vec3 move_b = vec3(0.0);
+// 1 when the second prop is a weapon that turns the other way, as two daggers do.
+uniform float twin = 0.0;
+// White where the picture shows a weapon that can come loose and turn in the hand. It is drawn
+// by a second quad of the same mesh, in front of the body, with a gap for the hand.
+uniform sampler2D weapon : filter_linear_mipmap, repeat_disable, hint_default_black;
+uniform bool loose = false;
 uniform vec4 spark = vec4(0.0, 0.0, 0.01, 0.0);
 uniform vec3 spark_color : source_color = vec3(1.0);
-// Pose from UnitLife.Pose: lean, breath, act, blink; then head sideways, up and turn.
+// Pose from UnitLife.Pose: lean, breath, act, blink; then head sideways, up and turn, and an
+// extra turn of the weapon.
 instance uniform vec4 pose = vec4(0.0);
 instance uniform vec4 head = vec4(0.0);
 // Colour and strength of a hit flash, merge glow or banner glow.
@@ -42,25 +49,34 @@ float held(vec2 p, vec4 line, vec4 grip) {
 	return 1.0 - smoothstep(grip.z, grip.w, distance(p, line.xy + d * t));
 }
 
+varying flat float piece;
+
 void vertex() {
 	vec2 p = UV;
-	float up = clamp((FEET - p.y) / 0.735, 0.0, 1.0);
-	float a = held(p, line_a, grip_a);
-	float b = held(p, line_b, grip_b);
-	vec2 q = p;
-	// The chest widens and lifts what is above it.
-	float chest = smoothstep(0.12, 0.32, up) * (1.0 - smoothstep(0.36, 0.52, up));
-	q.x += (p.x - 0.5) * chest * pose.y * 0.045;
-	q.y -= smoothstep(0.1, 0.45, up) * pose.y * 0.009;
-	// The head turns around the neck. A staff beside it stays out of that.
-	float skull = smoothstep(0.42, 0.56, up) * (1.0 - a);
-	q = mix(q, turned(q, NECK, head.z) + vec2(head.x, -head.y), skull);
-	// Props turn in the hand.
-	q = mix(q, turned(q, grip_a.xy, move_a.z * pose.z) + move_a.xy * pose.z, a);
-	q = mix(q, turned(q, grip_b.xy, move_b.z * pose.z) + move_b.xy * pose.z, b);
-	// The body bends from the ankles, so the boots stay put.
-	q.x += pose.x * up * up;
-	VERTEX = vec3(q.x - 0.5, FEET - q.y, 0.0);
+	piece = UV2.x;
+	if (piece > 0.5) {
+		vec2 at = turned(p, grip_a.xy, move_a.z * pose.z + head.w) + move_a.xy * pose.z;
+		float high = clamp((FEET - grip_a.y) / 0.735, 0.0, 1.0);
+		VERTEX = loose ? vec3(at.x + pose.x * high * high - 0.5, FEET - at.y, 0.01) : vec3(0.0);
+	} else {
+		float up = clamp((FEET - p.y) / 0.735, 0.0, 1.0);
+		float a = held(p, line_a, grip_a);
+		float b = held(p, line_b, grip_b);
+		vec2 q = p;
+		// The chest widens and lifts what is above it.
+		float chest = smoothstep(0.12, 0.32, up) * (1.0 - smoothstep(0.36, 0.52, up));
+		q.x += (p.x - 0.5) * chest * pose.y * 0.045;
+		q.y -= smoothstep(0.1, 0.45, up) * pose.y * 0.009;
+		// The head turns around the neck. A staff beside it stays out of that.
+		float skull = smoothstep(0.42, 0.56, up) * (1.0 - a);
+		q = mix(q, turned(q, NECK, head.z) + vec2(head.x, -head.y), skull);
+		// Props turn in the hand.
+		q = mix(q, turned(q, grip_a.xy, move_a.z * pose.z + (loose ? 0.0 : head.w)) + move_a.xy * pose.z, a);
+		q = mix(q, turned(q, grip_b.xy, move_b.z * pose.z - head.w * twin) + move_b.xy * pose.z, b);
+		// The body bends from the ankles, so the boots stay put.
+		q.x += pose.x * up * up;
+		VERTEX = vec3(q.x - 0.5, FEET - q.y, 0.0);
+	}
 }
 
 // Closes an eye by squeezing it flat; the skin around it takes the free room.
@@ -90,5 +106,9 @@ void fragment() {
 		c.rgb = mix(c.rgb, bronze * (0.35 + 1.3 * grey), 0.72);
 	}
 	ALBEDO = mix(c.rgb, glow.rgb, glow.a * 0.6);
+	if (loose) {
+		float w = texture(weapon, UV).r;
+		c.a *= piece > 0.5 ? w : 1.0 - w;
+	}
 	ALPHA = c.a * solid;
 }

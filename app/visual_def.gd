@@ -35,8 +35,8 @@ extends Resource
 @export_group("Juice")
 @export var hop_time: float = 0.3
 @export var hop_height: float = 0.38
-@export var lunge_time: float = 0.34
-@export var lunge_reach: float = 0.24
+@export var lunge_reach: float = 0.26
+@export var bash_reach: float = 0.36
 @export var lunge_windup: float = 0.07
 @export var lunge_tilt: float = 0.16
 @export var fall_tilt: float = 1.25

@@ -30,6 +30,8 @@ func _ready() -> void:
 		stage.refresh_access()
 		for k: int in 5:
 			await get_tree().process_frame
+		var draws: int = 0
+		var tris: int = 0
 		if state == "busiest":
 			var enemy: Array = []
 			enemy.resize(run.field_size())
@@ -41,11 +43,11 @@ func _ready() -> void:
 				b.step()
 				stage.add_events(b.events)
 				await get_tree().process_frame
+				draws = maxi(draws, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+				tris = maxi(tris, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
 			stage.celebrate()
 			for k: int in 3:
 				await get_tree().process_frame
-		var draws: int = 0
-		var tris: int = 0
 		for k: int in 10:
 			await get_tree().process_frame
 			draws = maxi(draws, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))

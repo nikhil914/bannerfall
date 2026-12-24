@@ -350,6 +350,10 @@ func banner_lost(_standing: int) -> void:
 
 
 ## Plays the hits and heals of one battle step.
+## Seconds of battle in one real second, set by the view.
+var pace: float = 1.5
+
+
 func add_events(_events: Array[Dictionary]) -> void:
 	pass
 
