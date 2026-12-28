@@ -1,0 +1,6 @@
+The units come to life. Rules and balance are the same, and your saved war carries on.
+- Units breathe, blink and look around while they wait. Tap one and it answers.
+- Every weapon has its own attack, effects and sound.
+- Hits and numbers show when the weapon or shot arrives.
+- Merged units jump, and a unit you drag swings from your finger.
+- Reduce motion in Settings turns the new movement off.
