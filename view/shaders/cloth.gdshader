@@ -4,7 +4,7 @@ render_mode cull_disabled, specular_disabled, ambient_light_disabled;
 
 uniform float amp = 0.05;
 uniform float speed = 2.6;
-instance uniform float pulse : hint_range(0.0, 1.0) = 0.0;
+uniform float pulse : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 pulse_color : source_color = vec3(1.0, 0.8, 0.3);
 
 varying vec3 tint;

@@ -135,3 +135,28 @@ func test_a_drawn_picture_stays_loaded() -> void:
 		var held: WeakRef = weakref(UnitPicture.texture(def))
 		await wait_process_frames(1)
 		assert_not_null(held.get_ref(), "a card draws white once it is freed: %s" % def.id)
+
+
+## The Compatibility renderer can address only 16 instances with instance uniforms. A fuller
+## board reads past them, which phones draw as torn and missing units.
+func test_no_shader_uses_instance_uniforms() -> void:
+	for file: String in ResourceLoader.list_directory("res://view/shaders"):
+		if file.ends_with(".gdshader"):
+			var code: String = (load("res://view/shaders/" + file) as Shader).code
+			assert_false(code.contains("instance uniform"), file)
+
+
+func test_units_of_one_kind_fade_on_their_own() -> void:
+	var run: WarRun = WarRun.new(war, 4242)
+	run.slots[0] = Piece.new(war.units[0], 1)
+	run.slots[1] = Piece.new(war.units[0], 1)
+	var s: WarStage3D = _stage(run)
+	await wait_process_frames(2)
+	s._set_solid(s._figs[0], 0.2)
+	assert_almost_eq(float(s._figs[0].mat.get_shader_parameter("solid")), 0.2, 0.001)
+	assert_ne(s._figs[1].mat.get_shader_parameter("solid"), 0.2)
+	# A new unit in the same place starts solid.
+	run.slots[0] = Piece.new(war.units[1], 1)
+	s._sync()
+	assert_eq(s._figs[0].solid, 1.0)
+	assert_ne(s._figs[0].mat.get_shader_parameter("solid"), 0.2)

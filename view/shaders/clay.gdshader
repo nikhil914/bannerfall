@@ -18,7 +18,7 @@ uniform float edge_fade : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 edge_color : source_color = vec3(0.0);
 uniform vec2 edge_half = vec2(4.0);
 // Colour and strength of a hit flash, merge glow or banner glow on one figure.
-instance uniform vec4 glow = vec4(0.0);
+uniform vec4 glow = vec4(0.0);
 
 varying vec3 world_pos;
 varying vec3 world_normal;

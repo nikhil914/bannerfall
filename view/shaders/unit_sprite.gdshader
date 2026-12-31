@@ -24,14 +24,16 @@ uniform sampler2D weapon : filter_linear_mipmap, repeat_disable, hint_default_bl
 uniform bool loose = false;
 uniform vec4 spark = vec4(0.0, 0.0, 0.01, 0.0);
 uniform vec3 spark_color : source_color = vec3(1.0);
+// Each unit has its own copy of the material for these. Instance uniforms would run out: the
+// Compatibility renderer can address only 16 instances, and phones show garbage past that.
 // Pose from UnitLife.Pose: lean, breath, act, blink; then head sideways, up and turn, and an
 // extra turn of the weapon.
-instance uniform vec4 pose = vec4(0.0);
-instance uniform vec4 head = vec4(0.0);
+uniform vec4 pose = vec4(0.0);
+uniform vec4 head = vec4(0.0);
 // Colour and strength of a hit flash, merge glow or banner glow.
-instance uniform vec4 glow = vec4(0.0);
+uniform vec4 glow = vec4(0.0);
 // 1 is solid, 0 is gone.
-instance uniform float solid = 1.0;
+uniform float solid = 1.0;
 
 const float FEET = 0.875;
 const vec2 NECK = vec2(0.52, 0.53);
