@@ -95,6 +95,8 @@ class Fig:
 	extends RefCounted
 	## The figure, or a quad with the unit's picture.
 	var node: MeshInstance3D
+	## Its own copy, so the pose, glow and fade are its own.
+	var mat: ShaderMaterial
 	var picture: bool = false
 	var star: int = 1
 	var key: String = ""
@@ -278,7 +280,7 @@ func _build_scene() -> void:
 	for i: int in run.war.lives + 1:
 		var bn: MeshInstance3D = MeshInstance3D.new()
 		bn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		bn.material_override = _mats["banner"]
+		bn.material_override = _mats["enemy_banner" if i == run.war.lives else "banner"]
 		_world.add_child(bn)
 		_banners.append(bn)
 		_banner_fall.append(0.0)
@@ -299,6 +301,8 @@ func apply_quality(level: int) -> void:
 	_board.cast_shadow = _caster(shadows)
 	for f: Fig in _figs:
 		f.node.cast_shadow = _caster(shadows and not f.picture)
+		if f.mat != null and not f.picture:
+			f.mat.set_shader_parameter("rim_strength", float(p["rim"]))
 	for pl: MultiMeshInstance3D in _plinths:
 		pl.cast_shadow = _caster(shadows)
 	(_mats["clay"] as ShaderMaterial).set_shader_parameter("rim_strength", float(p["rim"]))
@@ -324,7 +328,8 @@ func _make_materials(p: Dictionary) -> void:
 	fx.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	_mats["fx"] = fx
 	_banner_amp = 0.05 * float(p["idle"])
-	_mats["banner"] = ClayKit.cloth(0.0 if Ui.reduce_motion() else _banner_amp)
+	for key: String in ["banner", "enemy_banner"]:
+		_mats[key] = ClayKit.cloth(0.0 if Ui.reduce_motion() else _banner_amp)
 
 
 func _multi(mesh: Mesh, count: int, mat: Material) -> MultiMeshInstance3D:
@@ -539,17 +544,27 @@ func _set_fig(index: int, def: UnitDef, star: int, enemy: bool, home: Vector3) -
 		f.picture = pic != null
 		if f.picture:
 			f.node.mesh = _quad
-			f.node.material_override = pic
+			_own_material(f, pic)
 			f.height = _picture_height(star)
 		else:
 			f.node.mesh = UnitFigure.mesh(def, star, enemy, style)
-			f.node.material_override = _mats["clay"]
+			_own_material(f, _mats["clay"])
 			f.height = UnitFigure.height(star)
 		f.node.cast_shadow = _caster(bool(Quality.params(quality)["shadows"]) and not f.picture)
 		f.dead = false
 		f.fall = 0.0
 	f.shown = true
 	f.gather = 0.0
+
+
+## Gives a figure a fresh copy of a material, which starts with no pose, no glow and solid.
+func _own_material(f: Fig, from: ShaderMaterial) -> void:
+	f.mat = from.duplicate()
+	f.node.material_override = f.mat
+	f.shown_body = Color(0, 0, 0, 0)
+	f.shown_head = Color(0, 0, 0, 0)
+	f.shown_glow = Color(0, 0, 0, 0)
+	f.solid = 1.0
 
 
 func _picture(def: UnitDef) -> ShaderMaterial:
@@ -1164,11 +1179,11 @@ func _process(delta: float) -> void:
 	shadow_mm.visible_instance_count = ns
 	_hop = maxf(0.0, _hop - d / 0.8)
 	_cheer = maxf(0.0, _cheer - d / 1.2)
-	(_mats["banner"] as ShaderMaterial).set_shader_parameter("amp", _banner_amp * (1.0 + 2.0 * maxf(_cheer, _pulse)) if not calm else 0.0)
+	for key: String in ["banner", "enemy_banner"]:
+		(_mats[key] as ShaderMaterial).set_shader_parameter("amp", _banner_amp * (1.0 + 2.0 * maxf(_cheer, _pulse)) if not calm else 0.0)
 	if _pulse > 0.0:
 		_pulse = maxf(0.0, _pulse - d / _look.rally_time)
-		for i: int in run.war.lives:
-			(_banners[i] as MeshInstance3D).set_instance_shader_parameter("pulse", _pulse)
+		(_mats["banner"] as ShaderMaterial).set_shader_parameter("pulse", _pulse)
 	_fx.update(d)
 	for n: Dictionary in _numbers:
 		if float(n["t"]) > 0.0:
@@ -1194,10 +1209,10 @@ func _show_pose(f: Fig) -> void:
 	var head: Color = f.pose.head_color()
 	if body != f.shown_body:
 		f.shown_body = body
-		f.node.set_instance_shader_parameter("pose", body)
+		f.mat.set_shader_parameter("pose", body)
 	if head != f.shown_head:
 		f.shown_head = head
-		f.node.set_instance_shader_parameter("head", head)
+		f.mat.set_shader_parameter("head", head)
 
 
 ## A dragged unit swings behind the finger, and a picked one answers with its act.
@@ -1238,7 +1253,7 @@ func _show_gather(f: Fig) -> void:
 func _set_solid(f: Fig, solid: float) -> void:
 	if solid != f.solid:
 		f.solid = solid
-		f.node.set_instance_shader_parameter("solid", solid)
+		f.mat.set_shader_parameter("solid", solid)
 
 
 func _tick_fig(f: Fig, delta: float) -> void:
@@ -1289,7 +1304,7 @@ func _show_glow(f: Fig) -> void:
 		c = Color(f.glow_col, f.glow * _look.merge_glow)
 	if c != f.shown_glow:
 		f.shown_glow = c
-		f.node.set_instance_shader_parameter("glow", c)
+		f.mat.set_shader_parameter("glow", c)
 
 
 static func _ease_out_bounce(t: float) -> float:
